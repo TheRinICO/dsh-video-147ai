@@ -11,6 +11,7 @@ import { klingApi } from './video-kling.js'
 import { omniApi } from './video-omni.js'
 import { seedanceApi } from './video-seedance.js'
 import { wanApi } from './video-wan.js'
+import { api147ai } from './video-147ai.js'
 
 export const VIDEO_TIMEOUT_MS = 600_000
 
@@ -61,13 +62,14 @@ export function videoSources(config: Config): VideoSource[] {
       api(key, name, signal) {
         const options: VideoApiOptions = {
           base: baseURL, key, strictDownloads: config.strictImageDownloads === true,
-          transport: provider === 'kling' ? undefined : providerTransport(config.providerProxies, provider),
+          transport: provider === 'kling' || provider === '147ai' ? undefined : providerTransport(config.providerProxies, provider),
         }
         switch (provider) {
           case 'openai-compat': return openaiVideoApi(options)
           case 'seedream': return seedanceApi(options)
           case 'dashscope': return wanApi(options)
           case 'kling': return klingApi(options)
+          case '147ai': return api147ai(options)
           case 'google': return omniApi({ ...options, signal })
           case 'comfyui': return comfyVideoApi({ ...options, workflowJson: workflow(name).json })
         }

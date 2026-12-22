@@ -40,6 +40,7 @@ export interface VideoSettings {
 export const VIDEO_ENDPOINTS: Record<VideoProvider, string> = {
   'openai-compat': '', google: DEFAULT_GOOGLE_ENDPOINT, seedream: DEFAULT_SEEDREAM_BASE_URL,
   dashscope: DEFAULT_DASHSCOPE_ENDPOINT, kling: DEFAULT_KLING_BASE_URL, comfyui: DEFAULT_COMFYUI_BASE_URL,
+  '147ai': 'https://nn.147ai.com/v1',
 }
 
 export const DEFAULT_VIDEO_RELAY = 'openai-compat:default'
@@ -174,6 +175,14 @@ export function videoRows(config: Config): VideoRow[] {
       } : {}),
     })
   }
+  // Video-only provider: no legacy image settings or credentials to migrate.
+  const ai147 = saved['147ai']
+  rows.push({
+    id: '147ai', provider: '147ai', label: VIDEO_PROVIDER_NAMES['147ai'],
+    model: ai147?.model?.trim() ?? '', baseURL: ai147?.baseURL?.trim() ?? VIDEO_ENDPOINTS['147ai'],
+    keyRef: ai147?.keyRef ?? defaultVideoKeyRef('147ai'), extraBody: ai147?.extraBody ?? {},
+    needsSetup: false, legacy: false,
+  })
   return rows
 }
 

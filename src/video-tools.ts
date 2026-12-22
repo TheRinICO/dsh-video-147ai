@@ -184,12 +184,12 @@ export function videoTarget(config: Config, id: string, root?: string, path?: st
 }
 
 // Only a request that never connected is sent again, so a retry cannot start a second paid task.
-async function submit(api: VideoApi, request: VideoRequest, signal: AbortSignal, progress: (line: string) => void) {
+async function submit(api: VideoApi, request: VideoRequest, signal: AbortSignal, progress: (line: string) => void, provider?: VideoProvider) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await api.submit(request, AbortSignal.any([signal, AbortSignal.timeout(30_000)]))
     } catch (cause) {
-      if (attempt >= SUBMIT_ATTEMPTS || signal.aborted || !connectFailure(cause)) throw cause
+      if (provider === '147ai' || attempt >= SUBMIT_ATTEMPTS || signal.aborted || !connectFailure(cause)) throw cause
       progress(`Connection failed, retrying (${attempt + 1}/${SUBMIT_ATTEMPTS})`)
       await delay(2000 * attempt, undefined, { signal })
     }
@@ -244,7 +244,7 @@ interface ClipRequest { prompt: string; size?: string; seconds?: string }
 async function generate(ctx: Context, config: Config, api: VideoApi, task: VideoTask, request: VideoRequest,
   signal: AbortSignal, cancel: AbortSignal, progress: (line: string) => void, root?: string, path?: string): Promise<void> {
   const target = videoTarget(config, task.id, root, path)
-  const submitted = await submit(api, request, signal, progress)
+  const submitted = await submit(api, request, signal, progress, task.provider)
   if (!submitted.ephemeral) {
     await savePending({
       kind: 'clip', id: task.id, owner: task.owner, remoteId: submitted.id, provider: task.provider!, model: task.model,
@@ -370,6 +370,12 @@ export async function prepareVideo(ctx: Context, config: Config, owner: string, 
   if (args.size !== undefined && !args.size.trim()) throw new Error('size cannot be blank')
   const source = selectVideoSource(config, args.provider, args.channel)
   const model = (args.model ?? source.model).trim()
+  if (source.provider === '147ai') {
+    if (model !== 'omni-fast' || args.seconds !== undefined || args.shots || args.shotSeconds || args.reference) {
+      throw new Error('147ai supports a single omni-fast text prompt only. Omit seconds, shots and references.')
+    }
+    if (!['16:9', '9:16'].includes(videoRatio(args.size) ?? '16:9')) throw new Error('147ai supports 16:9 or 9:16 only.')
+  }
   validateTimings(durationRange(source.provider, model), args.shots, args.shotSeconds, args.seconds)
   if (source.provider === 'google') {
     const ratio = videoRatio(args.size)

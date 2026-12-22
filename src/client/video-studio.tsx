@@ -72,6 +72,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
   const preferred = draft.provider ? draft.provider === 'openai-compat' ? 'openai-compat:' + draft.channel : draft.provider : defaultSource
   const current = preferred ? channels?.find(c => c.id === preferred) : channels?.length === 1 ? channels[0] : undefined
   const range = durationRange(current?.provider, current?.model)
+  const textOnly147 = current?.provider === '147ai'
   const { prompt, size, shots, shotSeconds } = draft
   const input: VideoStudioInput = current
     ? (() => {
@@ -115,7 +116,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
   const activeIndex = clip?.asset || task ? partIndex : Math.max(0, partIndex)
   const asset = parts?.[activeIndex] ?? clip?.asset
   const previewPrompt = parts?.[activeIndex]?.prompt ?? clip?.asset?.storyboard?.prompt ?? asset?.prompt ?? clip?.prompt ?? ''
-  const board = editing && !!shots
+  const board = !textOnly147 && editing && !!shots
   const states = zh
     ? { submitting: '正在提交', processing: '视频生成中', downloading: '正在保存', failed: '生成失败', timeout: '生成超时', completed: '已完成' }
     : { submitting: 'Submitting', processing: 'Generating', downloading: 'Saving', failed: 'Failed', timeout: 'Timed out', completed: 'Completed' }
@@ -166,6 +167,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
       const refChannel = channels?.find(channel => channel.configured && supportsVideoReference(channel.provider, channel.model))
       const ratio = reference.width === reference.height ? '16:9' : reference.width > reference.height ? '16:9' : '9:16'
       const latest = draftRef.current
+      if (latest.provider === '147ai') return
       const next = { ...latest, reference, ...(latest.size === uploadStart.size ? { size: ratio } : {}) }
       const latestChannel = channels?.find(channel => channel.id === (latest.provider === 'openai-compat' ? 'openai-compat:' + latest.channel : latest.provider))
       if (refChannel && uploadStart.provider === latest.provider && uploadStart.channel === latest.channel
@@ -183,6 +185,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
     }
   }
   useEffect(() => {
+    if (textOnly147) return
     const onPaste = (event: ClipboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       const plainText = event.clipboardData?.getData('text/plain') ?? ''
@@ -208,6 +211,11 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
   function setChannel(id: string) {
     const next = channels?.find(c => c.id === id)
     if (!next) return
+    if (next.provider === '147ai') {
+      change({ ...destination, provider: '147ai', prompt, size: size === '16:9' ? size : '9:16' })
+      setCustom(undefined)
+      return
+    }
     const { channel: _channel, ...base } = draft
     change({ ...base, provider: next.provider, ...(next.provider === 'openai-compat' && next.channel ? { channel: next.channel } : {}) })
   }
@@ -306,7 +314,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
         </> : <>
         <header>
           <b><Film size={16} />{showReference ? zh ? '参考图预览' : 'Reference' : zh ? '视频预览' : 'Preview'}</b>
-          {shots && <button type="button" onClick={() => edit(true)}><PanelsTopLeft size={14}/>{zh ? '分镜' : 'Shots'}</button>}
+          {!textOnly147 && shots && <button type="button" onClick={() => edit(true)}><PanelsTopLeft size={14}/>{zh ? '分镜' : 'Shots'}</button>}
           {asset && !onReturn ? <button type="button" disabled={submitting} onClick={() => reuseSettings(asset)}>
             <Copy size={14} />{zh ? '复用设置' : 'Reuse settings'}</button>
             : clip && <button type="button" onClick={() => usePrompt(previewPrompt)}><Copy size={14} />{zh ? '复用提示词' : 'Use prompt'}</button>}
@@ -382,12 +390,12 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
           }}>{zh ? '撤销' : 'Undo'}</button>
         </div>}
         <div className="ig-vs-settings">
-          <div className="ig-modes">
+          {!textOnly147 && <div className="ig-modes">
             <button type="button" aria-pressed={!shots} onClick={() => change(repartition(draft, total ? [Math.min(total, range.max)] : [], zh))}>
               <Film size={15}/>{zh ? '单段' : 'Single'}</button>
             <button type="button" aria-pressed={!!shots} onClick={() => shots ? edit(true) : change(repartition(draft, multiTimes, zh))}>
               <PanelsTopLeft size={15}/>{zh ? '分镜' : 'Storyboard'}</button>
-          </div>
+          </div>}
           <label>{zh ? '生成渠道' : 'Channel'}
             <select disabled={!channels?.length} value={current?.id ?? ''} onChange={event => setChannel(event.target.value)}>
               {!current && <option value="">{channels?.length ? (zh ? '请选择生成渠道' : 'Choose a channel') : channels ? (zh ? '未配置渠道' : 'No channels') : (zh ? '加载中…' : 'Loading…')}</option>}
@@ -414,7 +422,7 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
             </div>
             {referenceIssue && <div role="alert">{referenceIssue}</div>}
           </>}
-          {!reference && <div className="ig-vs-reference-add">
+          {!textOnly147 && !reference && <div className="ig-vs-reference-add">
             <input ref={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" hidden
               onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void addReferenceFile(file) }} />
             <button type="button" disabled={referenceBusy} onClick={() => referenceInput.current?.click()}>
@@ -439,12 +447,13 @@ export function VideoStudio({ lang, initialImage, initialPrompt = '', initialSou
             {prompt.length} / 8000</div>
           <fieldset>
             <legend>{zh ? '画面比例' : 'Aspect ratio'}</legend>
-            <div>{VIDEO_RATIOS.filter(ratio => current?.provider !== 'google' || ratio === '16:9' || ratio === '9:16').map(ratio => <button type="button" key={ratio} aria-pressed={size === ratio} onClick={() => change({ ...draft, size: ratio })}>
+            <div>{VIDEO_RATIOS.filter(ratio => (!textOnly147 && current?.provider !== 'google') || ratio === '16:9' || ratio === '9:16').map(ratio => <button type="button" key={ratio} aria-pressed={size === ratio} onClick={() => change({ ...draft, size: ratio })}>
               <i style={{ aspectRatio: ratio.replace(':', '/'), width: ratio === '9:16' ? 9 : 15 }} />{ratio}
             </button>)}</div>
           </fieldset>
-          <DurationPicker key={current?.id} {...props} custom={custom} setCustom={setCustom}/>
-          {shots && !board && <button type="button" className="ig-edit-shots" onClick={() => edit(true)}>
+          {textOnly147 ? <small>{zh ? '147ai 仅支持单段文生视频，时长由服务商决定。' : '147ai supports one text-only clip. Duration is set by the provider.'}</small>
+            : <DurationPicker key={current?.id} {...props} custom={custom} setCustom={setCustom}/>}
+          {!textOnly147 && shots && !board && <button type="button" className="ig-edit-shots" onClick={() => edit(true)}>
             <PanelsTopLeft size={14}/>{zh ? '编辑分镜' : 'Edit shots'} · {shotSeconds?.join(' + ')}s</button>}
           {invalid === 'ratio' && current?.provider === 'google' && <div role="alert">{zh ? 'Gemini Omni 只支持 16:9 或 9:16，请重新选择画面比例。' : 'Gemini Omni supports only 16:9 or 9:16. Choose one of them.'}</div>}
           {invalid === 'time' && <div role="alert">{zh ? '时长超出当前模型范围，请调整秒数或分镜数。' : 'Adjust the duration or number of shots for this model.'}</div>}

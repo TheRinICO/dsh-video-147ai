@@ -1679,7 +1679,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
       // save time instead of at the first test or paid submission.
       const endpointProblem = row.baseURL.trim() ? videoEndpointProblem(row.baseURL, row.provider !== 'comfyui') : undefined
       if (endpointProblem !== undefined) throw new Error(t(endpointProblem === 'insecure' ? 'videoEndpointInsecure' : 'videoEndpointInvalid'))
-      const extraBody = parseExtraFields(row.extraText, t('editExtraInvalid'))
+      const extraBody = row.provider === '147ai' ? {} : parseExtraFields(row.extraText, t('editExtraInvalid'))
       const independentKeyRef = defaultVideoKeyRef(row.provider, row.channel)
       // Keep a legacy image-side reference usable until the user enters a new
       // key or explicitly uses the copy action. Saving an unrelated video
@@ -2831,11 +2831,14 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
               {row.provider === 'comfyui' ? renderWorkflowEditor('video') : (
                 <label className="dsh-ig-field">
                   <span className="dsh-ig-label">{t('videoModel')}</span>
-                  <input className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy} />
-                  <span className="dsh-ig-hint">{t(row.provider === 'google' ? 'videoModelHintOmni' : row.provider === 'seedream' ? 'videoModelHintSeedance' : row.provider === 'dashscope' ? 'videoModelHintWan' : row.provider === 'kling' ? 'videoModelHintKling' : 'videoModelHint')}</span>
+                  {row.provider === '147ai' ? <select className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy}>
+                    <option value="">{t('videoModelNotConfigured')}</option>
+                    <option value="omni-fast">omni-fast</option>
+                  </select> : <input className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy} />}
+                  <span className="dsh-ig-hint">{t(row.provider === '147ai' ? 'videoModelHint147' : row.provider === 'google' ? 'videoModelHintOmni' : row.provider === 'seedream' ? 'videoModelHintSeedance' : row.provider === 'dashscope' ? 'videoModelHintWan' : row.provider === 'kling' ? 'videoModelHintKling' : 'videoModelHint')}</span>
                 </label>
               )}
-              <div className="dsh-ig-provider-advanced">
+              {row.provider !== '147ai' && <div className="dsh-ig-provider-advanced">
                 <button
                   type="button"
                   className="dsh-ig-inline-disclosure"
@@ -2866,7 +2869,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
                     </label>
                   )}
                 </div> : null}
-              </div>
+              </div>}
               <div className="dsh-ig-row-actions">
                 {renderRowStatus(row)}
                 <span className="dsh-ig-row-buttons">

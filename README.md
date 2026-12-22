@@ -1,3 +1,15 @@
+# 147AI 视频适配 · 原型 1
+
+[配置与排障](docs/147ai/usage.md) · [架构设计](docs/147ai/architecture.md) · [接口契约](docs/147ai/api.md) · [开发、测试与发布](docs/147ai/development.md) · [变更记录](CHANGELOG.md)
+
+基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 的独立修改版。下方上游安装说明指向原版，不包含本适配。
+
+在视频设置的 **147AI** 行填写 `omni-fast` 和独立密钥，默认地址 `https://nn.147ai.com/v1`。保存并选中该视频来源后，使用单段文字提示词和 `16:9` 或 `9:16`。时长由服务商决定，不提供分镜、参考图或视频编辑入口。提交超时请先核对上游记录，避免重复付费。
+
+本版仅经本地模拟验证。使用 Node 24、pnpm 11.7.0：`pnpm install --frozen-lockfile --ignore-scripts`，然后执行 `pnpm run typecheck`、`pnpm test`、`pnpm run build`。
+
+---
+
 <div align="center">
 
 <img src="docs/assets/readme/hero-zh.webp" alt="dsh-image-gen 中文功能概览" width="100%" />

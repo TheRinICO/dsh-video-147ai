@@ -96,6 +96,27 @@ describe('video generation from a configured source', () => {
     keys[JSON.stringify(credentialRef(name))] = value
   }
 
+  it('runs one 147ai job through the saved source, poll, download and storage', async () => {
+    await credential('DSH_VIDEO_GEN_147AI_KEY', 'mock-147ai')
+    const calls: string[] = []
+    const baseURL = await serve((method, path, headers, res) => {
+      calls.push(`${method} ${path}`)
+      if (headers.authorization !== 'Bearer mock-147ai') return
+      if (method === 'POST') return { id: 'job', status: 'queued' }
+      if (path.endsWith('/content')) return sendFile(res)
+      return { id: 'job', status: 'completed' }
+    }) + '/v1'
+    const config = { videoSource: '147ai', videoChannels: { '147ai': { model: 'omni-fast', baseURL, keyRef: undefined } }, saveVideoToWorkspace: false }
+    for (const extra of [{ seconds: '8' }, { size: '1:1' }, { model: 'omni-fast-v2v' }]) {
+      await expect(prepareVideo(ctx, config, 'session', { prompt: 'waves', ...extra })).rejects.toThrow(/147ai/)
+    }
+    const { task, run } = await prepareVideo(ctx, config, 'session', { prompt: 'waves' })
+    expect(await run(() => {}).done).toMatchObject({ status: 'completed' })
+    expect(calls).toEqual(['POST /v1/videos', 'GET /v1/videos/job', 'GET /v1/videos/job/content'])
+    expect(await readVideo(task.id)).toBeDefined()
+    expect(saved).toEqual([file])
+  })
+
   it('resolves an image for Omni, sends it with the prompt and persists only the reference', async () => {
     // Unlike a provider with a remote job id, Omni's local poll must yield for the HTTP body.
     hooks.delay = () => new Promise(resolve => setTimeout(resolve, 5))

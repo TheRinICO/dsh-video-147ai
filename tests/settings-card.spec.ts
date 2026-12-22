@@ -233,7 +233,7 @@ describe('settings card credential actions', () => {
     expect(form.channelGroupIds()).toEqual(['native', 'compat', 'subscription', 'local'])
     form.videoTab()
     expect(form.channelGroupIds()).toEqual(['native', 'compat'])
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     expect(form.channelGroupIds()).toEqual(['native', 'compat', 'local'])
   })
 
@@ -880,7 +880,7 @@ describe('settings card video sources', () => {
     vi.stubGlobal('window', { confirm })
     const form = formHarness()
     form.videoTab()
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     form.videoExpand('comfyui')
     form.importWorkflow('clip', videoGraph)
     await vi.waitFor(() => expect(form.videoValue('comfyui', '视频工作流')).toBe('clip'))
@@ -900,7 +900,7 @@ describe('settings card video sources', () => {
   it('does not mark a saved workflow dirty when the next import fails before host refresh', async () => {
     const form = formHarness()
     form.videoTab()
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     form.videoExpand('comfyui')
     form.importWorkflow('clip', videoGraph)
     await vi.waitFor(() => expect(form.videoValue('comfyui', '视频工作流')).toBe('clip'))
@@ -1026,7 +1026,7 @@ describe('settings card video sources', () => {
     expect(form.videoText('seedream')).toContain('Key 未配置')
     form.videoExpand('seedream')
     expect(form.channelGroupIds()).toEqual([])
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     expect(form.videoRelayIds()).toEqual(['openai-compat:default'])
     expect(form.videoText('comfyui')).not.toContain('Key 未配置')
   })
@@ -1265,7 +1265,7 @@ describe('settings card video sources', () => {
     const images = [{ name: 'image', json }]
     const form = formHarness('zh', { comfyuiWorkflows: images }, 'comfyui')
     form.videoTab()
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     form.videoExpand('comfyui')
     expect(form.workflowFields('name')).toHaveLength(0)
     form.importWorkflow('wan.json', json)
@@ -1296,7 +1296,7 @@ describe('settings card video sources', () => {
   it('rejects invalid or unsupported video workflows and duplicate names before saving', async () => {
     const form = formHarness()
     form.videoTab()
-    form.channelFilter('全部 6')
+    form.channelFilter('全部 7')
     form.videoExpand('comfyui')
     const json = videoGraph
     form.importWorkflow('too-large.json', json, 6 * 1024 * 1024)

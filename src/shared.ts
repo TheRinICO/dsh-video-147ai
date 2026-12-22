@@ -77,11 +77,12 @@ export const GALLERY_ROUTE = pluginRoute('gallery')
 
 export const VIDEO_RATIOS = ['16:9', '9:16', '1:1'] as const
 
-export const VIDEO_PROVIDERS = ['openai-compat', 'seedream', 'dashscope', 'kling', 'google', 'comfyui'] as const
+export const VIDEO_PROVIDERS = ['openai-compat', 'seedream', 'dashscope', 'kling', 'google', 'comfyui', '147ai'] as const
 export type VideoProvider = typeof VIDEO_PROVIDERS[number]
 
 export const VIDEO_PROVIDER_NAMES: Record<Exclude<VideoProvider, 'openai-compat'>, string> = {
   seedream: 'Seedance', dashscope: 'Wan', kling: 'Kling', google: 'Gemini Omni', comfyui: 'ComfyUI',
+  '147ai': '147AI',
 }
 
 export interface VideoStudioInput {

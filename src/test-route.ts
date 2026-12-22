@@ -397,7 +397,7 @@ async function probeVideoConnection(row: VideoRow, config: Config, deps: TestRou
   else if (key) headers.authorization = 'Bearer ' + key
   const url = provider === 'google' ? googleModelsEndpoint(omniEndpoint(baseURL).href, false)
     : joinUrl(baseURL, provider === 'comfyui' ? 'system_stats' : provider === 'kling' ? 'tasks' : 'models')
-  const request = provider === 'kling' ? fetch : providerTransport(config.providerProxies, provider)?.fetch ?? fetch
+  const request = provider === 'kling' || provider === '147ai' ? fetch : providerTransport(config.providerProxies, provider)?.fetch ?? fetch
   const response = await request(url, {
     method: provider === 'kling' ? 'HEAD' : 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
   })
@@ -405,6 +405,8 @@ async function probeVideoConnection(row: VideoRow, config: Config, deps: TestRou
     await response.body?.cancel()
     if (response.status === 401 || response.status === 403) return { ok: false, reason: 'unauthorized' }
     if (provider === 'kling' && (response.ok || response.status === 405)) return { ok: true, reachableOnly: true }
+    // A missing optional catalog says nothing about video generation or authorization.
+    if (provider === '147ai' && (response.status === 404 || response.status === 405)) return { ok: true, reachableOnly: true }
     return { ok: false, reason: 'error', message: 'HTTP ' + response.status }
   }
   return classifyProbePayload(await response.json().catch(() => null), provider === 'comfyui')

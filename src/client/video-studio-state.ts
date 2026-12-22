@@ -64,6 +64,7 @@ export function videoInputFromAsset(asset: VideoHistoryAsset): VideoStudioInput 
   const size = VIDEO_RATIOS.find(ratio => ratio === asset.size)
     ?? VIDEO_RATIOS.find(ratio => ratio === getItemRatio(asset)) ?? '9:16'
   const provider = asset.provider ?? (asset.channel ? 'openai-compat' : undefined)
+  if (provider === '147ai') return { provider, size: size === '16:9' ? size : '9:16', prompt: asset.prompt }
   const base = { size, ...(asset.reference ? { reference: asset.reference } : {}), ...(provider ? { provider } : {}),
     ...(provider === 'openai-compat' && asset.channel ? { channel: asset.channel } : {}) }
   if (asset.storyboard) {

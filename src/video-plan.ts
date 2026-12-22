@@ -87,6 +87,11 @@ export function validateTimings(range: DurationRange, shots?: string[], times?: 
 export function inputError(input: VideoStudioInput, range: DurationRange) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8000) return 'prompt'
   if (!VIDEO_RATIOS.some(size => size === input.size)) return 'ratio'
+  if (input.provider === '147ai') {
+    if (input.size !== '16:9' && input.size !== '9:16') return 'ratio'
+    if (input.seconds !== undefined || input.shots || input.shotSeconds) return 'time'
+    if (input.reference) return 'prompt'
+  }
   // Gemini Omni accepts only these two aspect ratios.
   if (input.provider === 'google' && input.size !== '16:9' && input.size !== '9:16') return 'ratio'
   if (input.shots && (!Array.isArray(input.shots) || input.shots.some(s => typeof s !== 'string' || !s.trim() || s.length > 2000))) return 'shot'
