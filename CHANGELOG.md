@@ -1,5 +1,9 @@
 # 147AI 适配变更记录
 
+## 未发布
+
+- 147AI 独立设置改用与 OpenAI 兼容渠道一致的文本输入框，允许手填模型 ID；保留 147AI 专用的请求参数、认证与任务处理。
+
 ## prototype-1 · 2026-12-22
 
 基线：`shanliuling/dsh-image-gen` v0.14.0，提交 `e9e48ebdb32bf749537fd6a7ce1c0e8dadd1978f`。本记录只追踪派生版本，未发布到 npm。

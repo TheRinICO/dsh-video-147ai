@@ -2831,10 +2831,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
               {row.provider === 'comfyui' ? renderWorkflowEditor('video') : (
                 <label className="dsh-ig-field">
                   <span className="dsh-ig-label">{t('videoModel')}</span>
-                  {row.provider === '147ai' ? <select className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy}>
-                    <option value="">{t('videoModelNotConfigured')}</option>
-                    <option value="omni-fast">omni-fast</option>
-                  </select> : <input className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy} />}
+                  <input className="dsh-ig-input" value={row.model} onChange={event => updateVideoRow(id, { model: event.target.value })} disabled={!settingsWritable || busy} />
                   <span className="dsh-ig-hint">{t(row.provider === '147ai' ? 'videoModelHint147' : row.provider === 'google' ? 'videoModelHintOmni' : row.provider === 'seedream' ? 'videoModelHintSeedance' : row.provider === 'dashscope' ? 'videoModelHintWan' : row.provider === 'kling' ? 'videoModelHintKling' : 'videoModelHint')}</span>
                 </label>
               )}

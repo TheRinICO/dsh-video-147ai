@@ -1045,6 +1045,34 @@ describe('settings card video sources', () => {
     expect(form.unsetKey).not.toHaveBeenCalled()
   })
 
+  it('saves a manual 147AI endpoint, key and model without fetching a model list', async () => {
+    const request = vi.fn(async () => Response.json({ ok: true }))
+    vi.stubGlobal('fetch', request)
+    const form = formHarness('zh')
+    form.videoTab()
+    form.videoExpand('147ai')
+    expect(form.videoValue('147ai', '接口地址')).toBe('https://nn.147ai.com/v1')
+    expect(form.videoValue('147ai', '视频模型')).toBe('')
+    expect(form.videoText('147ai')).not.toContain('获取模型')
+    expect(form.videoText('147ai')).not.toContain('拉取模型')
+    expect(elements(form.videoRow('147ai')).some(e => e.type === 'select')).toBe(false)
+    form.videoField('147ai', '接口地址', 'https://video.example/v1')
+    form.videoTypeKey('147ai', 'fake-key')
+    form.videoField('147ai', '视频模型', ' Custom/Video-1 ')
+    form.videoSave('147ai')
+    await vi.waitFor(() => expect(form.videoText('147ai')).toContain('已保存'))
+    const keyRef = form.setKey.mock.calls[0]?.[0]
+    expect(keyRef).toMatch(/^DSH_VIDEO_GEN_147AI_KEY_[A-Z0-9]+$/)
+    expect(form.setKey).toHaveBeenCalledWith(keyRef, 'fake-key')
+    expect(form.setSetting).toHaveBeenCalledWith('videoChannels', expect.objectContaining({
+      '147ai': expect.objectContaining({ baseURL: 'https://video.example/v1', model: 'Custom/Video-1', keyRef }),
+    }))
+    expect(request).not.toHaveBeenCalled()
+    form.videoAction('147ai', '测试连接')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: JSON.stringify({ action: 'video', sourceId: '147ai' }) }))
+  })
+
   it('tests only saved video endpoints and credentials, and explains reachability-only results', async () => {
     const request = vi.fn(async () => Response.json({ ok: true, reachableOnly: true }))
     vi.stubGlobal('fetch', request)

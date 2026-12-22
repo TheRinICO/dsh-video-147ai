@@ -40,10 +40,18 @@ it('submits a single image as a Data URL array and reduces pixels to a ratio', a
   expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ ...input, aspect_ratio: '9:16', images: ['data:image/png;base64,YQ=='] })
 })
 
+it('passes a custom model ID through to the request without rewriting it', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'job' }))
+  vi.stubGlobal('fetch', send)
+  const model = 'Custom/Video-v2.1'
+  await api.submit({ ...input, model }, signal)
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ model, prompt: 'demo', aspect_ratio: '16:9' })
+})
+
 it('rejects unsupported input before charging', async () => {
   const send = vi.fn()
   vi.stubGlobal('fetch', send)
-  for (const bad of [{ prompt: ' ' }, { model: 'omni-fast-v2v' }, { size: '1:1' }, { extra: { seconds: 3 } }, { reference: { mediaType: 'video/mp4', data: 'a' } }]) {
+  for (const bad of [{ prompt: ' ' }, { model: ' ' }, { model: 'omni-fast-v2v' }, { size: '1:1' }, { extra: { seconds: 3 } }, { reference: { mediaType: 'video/mp4', data: 'a' } }]) {
     await expect(api.submit({ ...input, ...bad }, signal)).rejects.toThrow()
   }
   expect(send).not.toHaveBeenCalled()

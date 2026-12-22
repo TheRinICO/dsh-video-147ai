@@ -244,6 +244,15 @@ try {
     })
     await act(async () => { relay().findByType('form').props.onSubmit({ preventDefault() {} }) })
     await waitFor(() => text(relay()).includes('Saved'))
+    const native147 = () => videoRows('native').find(row => /147ai/i.test(text(row)))
+    await act(async () => { native147().findByProps({ className: 'dsh-ig-provider-head' }).props.onClick() })
+    assert.equal(native147().findByProps({ type: 'url' }).props.value, 'https://nn.147ai.com/v1')
+    await act(async () => {
+      native147().findByProps({ type: 'url' }).props.onChange({ target: { value: 'https://147.example/v1' } })
+      native147().findAllByType('label').find(node => text(node).startsWith('Video model')).findByType('input').props.onChange({ target: { value: 'Manual/Video-1' } })
+    })
+    await act(async () => { native147().findByType('form').props.onSubmit({ preventDefault() {} }) })
+    await waitFor(() => text(native147()).includes('Saved'))
     await act(async () => { local().findByProps({ className: 'dsh-ig-provider-head' }).props.onClick() })
     const json = '{"1":{"class_type":"CLIPTextEncode","inputs":{"text":"{{prompt}}"}},"2":{"class_type":"SaveVideo","inputs":{}}}'
     await act(async () => {
@@ -285,6 +294,9 @@ try {
     assert.equal(persistedRelay.findByProps({ type: 'url' }).props.value, 'https://video.example/v1')
     const settings = ctx.settings.describe().find(row => row.ns === 'image-gen').value
     assert.ok(Object.values(settings.videoChannels).some(entry => entry.model === 'test-video'))
+    assert.equal(settings.videoChannels['147ai'].baseURL, 'https://147.example/v1')
+    assert.equal(settings.videoChannels['147ai'].model, 'Manual/Video-1')
+    console.log('PASS: installed 147AI form saves a custom URL and manual model ID across host restart')
     assert.equal(settings.videoChannels.comfyui.model, 'clip.json')
     assert.equal(settings.videoChannels.comfyui.workflows[0].json, json)
     assert.equal(settings.comfyuiWorkflows?.length ?? 0, 0)

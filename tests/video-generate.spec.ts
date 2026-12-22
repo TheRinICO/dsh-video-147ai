@@ -106,11 +106,12 @@ describe('video generation from a configured source', () => {
       if (path.endsWith('/content')) return sendFile(res)
       return { id: 'job', status: 'completed' }
     }) + '/v1'
-    const config = { videoSource: '147ai', videoChannels: { '147ai': { model: 'omni-fast', baseURL, keyRef: undefined } }, saveVideoToWorkspace: false }
+    const config = { videoSource: '147ai', videoChannels: { '147ai': { model: 'custom-Video-01', baseURL, keyRef: undefined } }, saveVideoToWorkspace: false }
     for (const extra of [{ seconds: '8' }, { size: '1:1' }, { model: 'omni-fast-v2v' }]) {
       await expect(prepareVideo(ctx, config, 'session', { prompt: 'waves', ...extra })).rejects.toThrow(/147ai/)
     }
     const { task, run } = await prepareVideo(ctx, config, 'session', { prompt: 'waves' })
+    expect(task.model).toBe('custom-Video-01')
     expect(await run(() => {}).done).toMatchObject({ status: 'completed' })
     expect(calls).toEqual(['POST /v1/videos', 'GET /v1/videos/job', 'GET /v1/videos/job/content'])
     expect(await readVideo(task.id)).toBeDefined()

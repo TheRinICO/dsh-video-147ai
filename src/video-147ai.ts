@@ -17,7 +17,7 @@ export function api147ai(options: VideoApiOptions): VideoApi {
   return {
     async submit({ model, prompt, size, extra, reference }, signal) {
       const aspect_ratio = videoRatio(size) ?? '16:9'
-      if (model !== 'omni-fast' || !prompt.trim()) throw new Error('147ai requires omni-fast and a prompt')
+      if (!model.trim() || model.trim() === 'omni-fast-v2v' || !prompt.trim()) throw new Error('147ai requires a text-to-video model ID and a prompt')
       if (aspect_ratio !== '16:9' && aspect_ratio !== '9:16') throw new Error('147ai supports 16:9 or 9:16')
       if (extra && Object.keys(extra).length) throw new Error('147ai does not support extra parameters')
       if (reference && (!/^image\/(png|jpeg|webp)$/.test(reference.mediaType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(reference.data))) {

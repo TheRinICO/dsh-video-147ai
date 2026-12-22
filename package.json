@@ -32,6 +32,8 @@
     "lib/client.js",
     "lib/types/**/*.d.ts",
     "skills/**/*.md",
+    "docs/147ai/*.md",
+    "CHANGELOG.md",
     "cordis.patch.yml",
     "README.md",
     "README.en.md",

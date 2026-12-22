@@ -4,7 +4,7 @@
 
 基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 的独立修改版。下方上游安装说明指向原版，不包含本适配。
 
-在视频设置的 **147AI** 行填写 `omni-fast` 和独立密钥，默认地址 `https://nn.147ai.com/v1`。保存并选中该视频来源后，使用单段文字提示词和 `16:9` 或 `9:16`。时长由服务商决定，不提供分镜、参考图或视频编辑入口。提交超时请先核对上游记录，避免重复付费。
+在视频设置的 **147AI** 行填写接口地址（默认 `https://nn.147ai.com/v1`）、独立 API Key 和模型 ID（例如 `omni-fast`）。使用 147AI 请求协议，不要选择 OpenAI 兼容渠道。保存后选择该来源，使用单段文字提示词和 `16:9` 或 `9:16`。时长由服务商决定，不提供分镜、参考图或视频编辑入口。提交超时请先核对上游记录，避免重复付费。
 
 本版仅经本地模拟验证。使用 Node 24、pnpm 11.7.0：`pnpm install --frozen-lockfile --ignore-scripts`，然后执行 `pnpm run typecheck`、`pnpm test`、`pnpm run build`。
 

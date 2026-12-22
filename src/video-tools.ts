@@ -371,8 +371,8 @@ export async function prepareVideo(ctx: Context, config: Config, owner: string, 
   const source = selectVideoSource(config, args.provider, args.channel)
   const model = (args.model ?? source.model).trim()
   if (source.provider === '147ai') {
-    if (model !== 'omni-fast' || args.seconds !== undefined || args.shots || args.shotSeconds || args.reference) {
-      throw new Error('147ai supports a single omni-fast text prompt only. Omit seconds, shots and references.')
+    if (model === 'omni-fast-v2v' || args.seconds !== undefined || args.shots || args.shotSeconds || args.reference) {
+      throw new Error('147ai requires a text-to-video model and a single prompt. Omit seconds, shots and references.')
     }
     if (!['16:9', '9:16'].includes(videoRatio(args.size) ?? '16:9')) throw new Error('147ai supports 16:9 or 9:16 only.')
   }
