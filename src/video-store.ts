@@ -10,15 +10,14 @@ import { videoInfo } from './video-mp4.js'
 import { MAX_VIDEO_BYTES } from './video-api.js'
 import { prepareWorkspaceImageDir } from './workspace-save.js'
 import { resolveDshHome } from './dsh-home.js'
-import type { VideoAsset, VideoHistoryAsset } from './shared.js'
+import { pickVideoMedia, type VideoAsset, type VideoHistoryAsset, type VideoMedia } from './shared.js'
 
 type VideoSource =
   | { ref: FileAttachmentRef; savedTo?: string; sha256?: never }
   | { ref?: never; savedTo: string; sha256: string }
 
-export type StoredVideo = VideoSource & {
+export type StoredVideo = VideoSource & VideoMedia & {
   clipIds?: string[]
-  reference?: VideoHistoryAsset['reference']
   storyboard?: VideoHistoryAsset['storyboard']
   owner: string
   asset: VideoAsset
@@ -69,7 +68,7 @@ async function readVideoHistory(owner?: string): Promise<VideoHistoryAsset[]> {
     const record = await readVideo(name.slice(0, -5)).catch(() => undefined)
     if (record && (owner === undefined || record.owner === owner) && record.asset?.id + '.json' === name) {
         assets.push({ ...record.asset, ...(record.clipIds?.length ? { clipIds: record.clipIds } : {}),
-          ...(record.reference ? { reference: record.reference } : {}),
+          ...pickVideoMedia(record),
           ...(record.storyboard ? { storyboard: record.storyboard } : {}) })
     }
   }

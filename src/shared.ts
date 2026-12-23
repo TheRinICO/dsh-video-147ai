@@ -76,6 +76,8 @@ export const VIDEO_CREDENTIAL_COPY_ROUTE = pluginRoute('video-credential-copy')
 export const GALLERY_ROUTE = pluginRoute('gallery')
 
 export const VIDEO_RATIOS = ['16:9', '9:16', '1:1'] as const
+export const VIDEO_RESOLUTIONS = ['720p', '1080p'] as const
+export const MAX_147AI_IMAGES = 5
 
 export const VIDEO_PROVIDERS = ['openai-compat', 'seedream', 'dashscope', 'kling', 'google', 'comfyui', '147ai'] as const
 export type VideoProvider = typeof VIDEO_PROVIDERS[number]
@@ -85,9 +87,32 @@ export const VIDEO_PROVIDER_NAMES: Record<Exclude<VideoProvider, 'openai-compat'
   '147ai': '147AI',
 }
 
-export interface VideoStudioInput {
-  /** One image shared by all shots. The provider decides how to use it. */
-  reference?: ImageAttachmentRef
+/** Persistent inputs have attachment refs. Only a prepared request carries image data. */
+export interface VideoMedia<T = ImageAttachmentRef> {
+  reference?: T
+  references?: T[]
+  firstFrame?: T
+  lastFrame?: T
+  resolution?: typeof VIDEO_RESOLUTIONS[number]
+}
+
+/** Copy only request media, never task internals or upstream response fields. */
+export function pickVideoMedia(input: VideoMedia): VideoMedia {
+  const { reference, references, firstFrame, lastFrame, resolution } = input
+  return {
+    ...(reference !== undefined ? { reference } : {}), ...(references !== undefined ? { references } : {}),
+    ...(firstFrame !== undefined ? { firstFrame } : {}), ...(lastFrame !== undefined ? { lastFrame } : {}),
+    ...(resolution !== undefined ? { resolution } : {}),
+  }
+}
+
+/** Optional provider observations, not proof of the downloaded track dimensions. */
+export interface VideoReport {
+  reportedRatio?: string
+  reportedInputMode?: string
+}
+
+export interface VideoStudioInput extends VideoMedia {
   shots?: string[]
   shotSeconds?: number[]
   workspaceId?: string
@@ -98,7 +123,7 @@ export interface VideoStudioInput {
   seconds?: string
 }
 
-export interface VideoStudioTask extends VideoStudioInput {
+export interface VideoStudioTask extends VideoStudioInput, VideoReport {
   planId?: string
   shot_count?: number
   finished_shots?: number
@@ -127,8 +152,7 @@ export interface VideoStudioState {
 }
 
 /** Persist the final cut's order independently of each shot's original generation task. */
-export interface VideoHistoryAsset extends VideoAsset {
-  reference?: ImageAttachmentRef
+export interface VideoHistoryAsset extends VideoAsset, VideoMedia {
   clipIds?: string[]
   /** Films use a short title for display. Keep the full, editable prompt separately. */
   storyboard?: { prompt: string; shots: string[]; shotSeconds: number[] }
@@ -139,7 +163,7 @@ export function videoQuotaExhausted(message: string): boolean {
   return /(?:额度|配额|余额|积分)(?:已|已经)?(?:不足|用完|耗尽|用尽|超限)|(?:quota|balance|credits?)[_ -]*(?:has been |is )?(?:exceeded|exhausted|depleted|insufficient)|insufficient[_ -](?:quota|funds|balance|credits?)|exceeded (?:your |the )?(?:current )?quota|out of credits/i.test(message)
 }
 
-export interface VideoAsset {
+export interface VideoAsset extends VideoReport, Pick<VideoMedia, 'resolution'> {
   filmId?: string
   shotIndex?: number
   shotCount?: number

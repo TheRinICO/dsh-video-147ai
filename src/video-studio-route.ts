@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Config } from './config.js'
 import { redactSecrets } from './redact.js'
-import { VIDEO_PROVIDERS, VIDEO_RATIOS, type VideoProvider, type VideoStudioInput, type VideoStudioTask } from './shared.js'
+import { pickVideoMedia, VIDEO_PROVIDERS, VIDEO_RATIOS, type VideoProvider, type VideoStudioInput, type VideoStudioTask } from './shared.js'
 import { json, jsonError, readBody, sameOrigin } from './studio-route.js'
 import { getDshWorkspacesFull } from './workspace-save.js'
 import { selectVideoSource, videoSources, videoKey } from './video-sources.js'
@@ -49,7 +49,7 @@ export function videoStudioHandler(ctx: Context, current: () => Config, plans?: 
     const resumed = record && await resumeVideo(ctx, current(), OWNER, id)
     if (!resumed) return undefined
     const job = Object.assign(resumed.task, { input: {
-      prompt: record.prompt, size: record.size ?? '', provider: record.provider,
+      prompt: record.prompt, size: record.size ?? '', provider: record.provider, ...pickVideoMedia(record),
       ...(record.channel ? { channel: record.channel } : {}), ...(record.seconds ? { seconds: record.seconds } : {}),
       ...(record.workspaceId ? { workspaceId: record.workspaceId } : {}),
     } satisfies VideoStudioInput })

@@ -5,14 +5,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { mediaFolder, type Config } from './config.js'
 import { getDshWorkspacesFull } from './workspace-save.js'
 import { redactSecrets } from './redact.js'
-import { type VideoStudioInput, VIDEO_PROVIDERS, videoQuotaExhausted, type VideoAsset, type VideoProvider, type VideoStudioTask } from './shared.js'
+import { pickVideoMedia, VIDEO_PROVIDERS, videoQuotaExhausted, type VideoAsset, type VideoMedia, type VideoProvider, type VideoReport, type VideoStudioTask } from './shared.js'
 import { connectFailure, transientFailure, videoRatio, VideoTaskFailed, type VideoApi, type VideoRequest } from './video-api.js'
 import { mergeVideos } from './video-film.js'
-import { readVideoReference } from './video-reference.js'
-import { durationRange, validateTimings } from './video-plan.js'
+import { canonicalVideoMedia, readVideoMedia, toolVideoMedia, videoMediaParameters } from './video-reference.js'
+import { assert147Input, durationRange, validateTimings } from './video-plan.js'
 import { parameterWarnings } from './video-mp4.js'
 import { providerTransport } from './provider-transport.js'
-import { pendingWork, removePending, savePending, type PendingFilm, type PendingWork } from './video-pending.js'
+import { pendingWork, removePending, savePending, type PendingClip, type PendingFilm, type PendingWork } from './video-pending.js'
 import { selectVideoSource, videoKey, VIDEO_TIMEOUT_MS, type VideoSource } from './video-sources.js'
 import { checkVideoPath, saveVideoBytes, readVideo, storeVideo, type StoredVideo } from './video-store.js'
 
@@ -39,8 +39,7 @@ interface Jobs {
   wait?(id: string, timeoutMs: number, caller?: string, signal?: AbortSignal): Promise<unknown>
 }
 
-export interface VideoTask {
-  reference?: VideoStudioInput['reference']
+export interface VideoTask extends VideoMedia, VideoReport {
   jobId?: string
   quotaFailure?: PromiseWithResolvers<void>
   clips?: VideoAsset[]
@@ -73,10 +72,14 @@ export interface VideoTask {
   controller: AbortController
 }
 
+function report({ reportedRatio, reportedInputMode }: VideoReport): VideoReport {
+  return { ...(reportedRatio ? { reportedRatio } : {}), ...(reportedInputMode ? { reportedInputMode } : {}) }
+}
+
 export function snapshot(task: VideoTask) {
   const completed = task.status === 'completed'
   return {
-    task_id: task.id, status: task.status, model: task.model, warnings: [...task.warnings],
+    task_id: task.id, status: task.status, model: task.model, warnings: [...task.warnings], ...report(task),
     elapsed_seconds: Math.max(0, Math.floor(((task.finishedAt ?? Date.now()) - task.createdAt) / 1000)),
     ...(task.progress === undefined ? {} : { progress: task.progress }),
     ...(task.status === 'downloading' && task.downloadedBytes ? { downloaded_bytes: task.downloadedBytes } : {}),
@@ -92,10 +95,11 @@ export function snapshot(task: VideoTask) {
 type Result = ReturnType<typeof snapshot>
 
 const warningsSchema = { type: 'array', items: { type: 'string' }, required: true } as const
+const reportSchema = { reportedRatio: { type: 'string' }, reportedInputMode: { type: 'string' } } as const
 const videoSchema = { type: 'object', additionalProperties: false, properties: {
   filmId: { type: 'string' }, shotIndex: { type: 'integer' }, shotCount: { type: 'integer' },
   workspaceId: { type: 'string' }, provider: { type: 'string' }, channel: { type: 'string' }, size: { type: 'string' },
-  requestedSeconds: { type: 'string' },
+  requestedSeconds: { type: 'string' }, resolution: { type: 'string' }, ...reportSchema,
   id: { type: 'string', required: true }, prompt: { type: 'string', required: true },
   model: { type: 'string', required: true }, createdAt: { type: 'number', required: true },
   seconds: { type: 'number', required: true }, width: { type: 'integer', required: true },
@@ -105,7 +109,7 @@ const statusSchema = { type: 'object', additionalProperties: false, properties: 
   task_id: { type: 'string', required: true }, status: { type: 'string', required: true },
   elapsed_seconds: { type: 'integer', required: true }, model: { type: 'string', required: true },
   progress: { type: 'number' }, downloaded_bytes: { type: 'integer' }, error: { type: 'string' }, resumable: { type: 'boolean' }, saved_to: { type: 'string' },
-  warnings: warningsSchema, asset: videoSchema,
+  warnings: warningsSchema, asset: videoSchema, ...reportSchema,
   shot_count: { type: 'integer' }, finished_shots: { type: 'integer' }, clips: { type: 'array', items: videoSchema },
 } } as const
 
@@ -245,28 +249,32 @@ async function generate(ctx: Context, config: Config, api: VideoApi, task: Video
   signal: AbortSignal, cancel: AbortSignal, progress: (line: string) => void, root?: string, path?: string): Promise<void> {
   const target = videoTarget(config, task.id, root, path)
   const submitted = await submit(api, request, signal, progress, task.provider)
+  Object.assign(task, report(submitted))
+  let pending: PendingClip | undefined
   if (!submitted.ephemeral) {
-    await savePending({
+    pending = {
       kind: 'clip', id: task.id, owner: task.owner, remoteId: submitted.id, provider: task.provider!, model: task.model,
       endpoint: task.sourceEndpoint ?? '', prompt: request.prompt, createdAt: task.createdAt,
       ...(task.channel ? { channel: task.channel } : {}), ...(task.sourceKeyRef ? { keyRef: task.sourceKeyRef } : {}),
       ...(request.size ? { size: request.size } : {}), ...(request.seconds ? { seconds: request.seconds } : {}),
-      ...(task.reference ? { reference: task.reference } : {}), ...(task.workspaceId ? { workspaceId: task.workspaceId } : {}),
+      ...pickVideoMedia(task), ...report(task), ...(task.workspaceId ? { workspaceId: task.workspaceId } : {}),
       ...(task.shot ? { shot: task.shot } : {}), ...(target ? { target } : {}), ...(task.planId ? { planId: task.planId } : {}),
-    }).catch(() => {
+    }
+    await savePending(pending).catch(() => {
       // The paid task is already running upstream. Keep tracking it in this process.
       task.warnings.push('Could not save the recovery record. This task cannot be tracked again after DSH restarts.')
     })
   }
-  await track(ctx, config, api, task, submitted.id, submitted, request, signal, cancel, progress, target)
+  await track(ctx, config, api, task, submitted.id, submitted, pending ?? request, signal, cancel, progress, target)
 }
 
 // Follow an accepted upstream task to a stored video. It never submits. The
 // generation timeout ends polling. Downloading follows its own limits and only stops on cancel.
 async function track(ctx: Context, config: Config, api: VideoApi, task: VideoTask, remoteId: string,
-  first: Awaited<ReturnType<typeof api.poll>> | undefined, request: ClipRequest,
+  first: Awaited<ReturnType<typeof api.poll>> | undefined, request: ClipRequest | PendingClip,
   signal: AbortSignal, cancel: AbortSignal, progress: (line: string) => void, target?: { root: string; path: string }): Promise<void> {
   try {
+    if ('kind' in request) Object.assign(task, report(request))
     let state = first
     let url: string | undefined
     let interval = 5000
@@ -274,6 +282,12 @@ async function track(ctx: Context, config: Config, api: VideoApi, task: VideoTas
     while (true) {
       signal.throwIfAborted()
       if (state) {
+        // Some polls omit one or both observations. Never persist a response body or the in-memory request.
+        if (state.reportedRatio && state.reportedRatio !== task.reportedRatio
+          || state.reportedInputMode && state.reportedInputMode !== task.reportedInputMode) {
+          Object.assign(task, report(state))
+          if ('kind' in request) await savePending({ ...request, ...report(task) }).catch(() => {})
+        }
         for (const warning of state.warnings) if (!task.warnings.includes(warning)) task.warnings.push(warning)
         if (state.status === 'completed') {
           url = state.url
@@ -300,13 +314,17 @@ async function track(ctx: Context, config: Config, api: VideoApi, task: VideoTas
     if (warning) task.warnings.push(warning)
     if (!target && config.saveVideoToWorkspace !== false) task.warnings.push('No active workspace. The video was saved in DSH attachments.')
     if (source.savedTo) task.savedTo = source.savedTo
+    if (request.size && task.reportedRatio && task.reportedRatio !== request.size) {
+      task.warnings.push(`Requested ${request.size}, provider reported ${task.reportedRatio}.`)
+    }
     task.warnings.push(...parameterWarnings(info, request.size, request.seconds))
     const asset = { ...task.shot, ...(task.workspaceId ? { workspaceId: task.workspaceId } : {}),
       ...(task.provider ? { provider: task.provider } : {}), ...(task.channel ? { channel: task.channel } : {}),
       ...(task.size ? { size: task.size } : {}), ...(request.seconds ? { requestedSeconds: request.seconds } : {}),
+      ...report(task), ...(task.resolution ? { resolution: task.resolution } : {}),
       id: task.id, model: task.model, prompt: request.prompt,
       createdAt: task.createdAt, ...info, warnings: task.warnings }
-    await storeVideo({ owner: task.owner, ...(task.reference ? { reference: task.reference } : {}), asset, ...source, elapsed: snapshot(task).elapsed_seconds })
+    await storeVideo({ owner: task.owner, ...pickVideoMedia(task), asset, ...source, elapsed: snapshot(task).elapsed_seconds })
     task.asset = asset
     task.status = 'completed'
     task.progress = 100
@@ -327,7 +345,7 @@ async function restored(record: StoredVideo): Promise<Result> {
     if (clip?.owner === record.owner) clips.push(clip.asset)
   }
   return { ...(clips.length ? { clips, shot_count: record.clipIds!.length, finished_shots: clips.length } : {}),
-    task_id: asset.id, model: asset.model, status: 'completed', asset, progress: 100,
+    task_id: asset.id, model: asset.model, status: 'completed', asset, progress: 100, ...report(asset),
     warnings: asset.warnings, elapsed_seconds: record.elapsed, ...(savedTo ? { saved_to: savedTo } : {}) }
 }
 
@@ -346,8 +364,7 @@ export function videoTasks<T extends VideoTask = VideoTask>(ctx: Context) {
   return tasks
 }
 
-interface VideoInput {
-  reference?: VideoStudioInput['reference']
+interface VideoInput extends VideoMedia {
   shotSeconds?: number[]
   reuse?: ReadonlyMap<number, VideoAsset>
   workspaceId?: string
@@ -371,11 +388,10 @@ export async function prepareVideo(ctx: Context, config: Config, owner: string, 
   const source = selectVideoSource(config, args.provider, args.channel)
   const model = (args.model ?? source.model).trim()
   if (source.provider === '147ai') {
-    if (model === 'omni-fast-v2v' || args.seconds !== undefined || args.shots || args.shotSeconds || args.reference) {
-      throw new Error('147ai requires a text-to-video model and a single prompt. Omit seconds, shots and references.')
-    }
-    if (!['16:9', '9:16'].includes(videoRatio(args.size) ?? '16:9')) throw new Error('147ai supports 16:9 or 9:16 only.')
+    args = { ...args, size: videoRatio(args.size) ?? '16:9' }
+    assert147Input({ ...args, model })
   }
+  const media = canonicalVideoMedia(pickVideoMedia(args), source.provider, model)
   validateTimings(durationRange(source.provider, model), args.shots, args.shotSeconds, args.seconds)
   if (source.provider === 'google') {
     const ratio = videoRatio(args.size)
@@ -394,8 +410,8 @@ export async function prepareVideo(ctx: Context, config: Config, owner: string, 
   if (!ctx.attachments.saveFileStream || !ctx.attachments.fileHostPath) throw new Error('Video generation needs DSH local file attachments')
   const stored = await videoKey(ctx, source)
   if (stored === undefined) throw new Error(`generate_video requires the ${source.label} API key; configure it in Settings > Plugins > Video generation.`)
-  const reference = args.reference !== undefined ? await readVideoReference(ctx, args.reference, source.provider, model) : undefined
-  return videoRunner(ctx, config, owner, source, stored, model, args, reference)
+  const prepared = await readVideoMedia(ctx, media, source.provider, model)
+  return videoRunner(ctx, config, owner, source, stored, model, { ...args, ...media }, prepared)
 }
 
 /**
@@ -421,7 +437,7 @@ export async function resumeVideo(ctx: Context, config: Config, owner: string, i
   return videoRunner(ctx, config, owner, source, key, head.model, {
     prompt: head.prompt, provider: head.provider, model: head.model,
     ...(head.channel ? { channel: head.channel } : {}), ...(head.size ? { size: head.size } : {}),
-    ...(head.seconds ? { seconds: head.seconds } : {}), ...(head.reference ? { reference: head.reference } : {}),
+    ...(head.seconds ? { seconds: head.seconds } : {}), ...pickVideoMedia(head),
     ...(head.workspaceId ? { workspaceId: head.workspaceId } : {}), ...(head.planId ? { planId: head.planId } : {}),
     ...(work.film ? { shots: work.film.shots, ...(work.film.shotSeconds ? { shotSeconds: work.film.shotSeconds } : {}) } : {}),
     ...(persist ? { persist } : {}),
@@ -431,10 +447,10 @@ export async function resumeVideo(ctx: Context, config: Config, owner: string, i
 // One runner serves a fresh submission and a resumed task. With `resume`, every
 // step tracks recorded upstream tasks and no request is submitted.
 function videoRunner(ctx: Context, config: Config, owner: string, source: VideoSource, key: string, model: string,
-  args: VideoInput, reference: VideoRequest['reference'], resume?: PendingWork) {
+  args: VideoInput, media: Awaited<ReturnType<typeof readVideoMedia>> | undefined, resume?: PendingWork) {
   const shots = args.shots
   const makeTask = (known?: { id: string; createdAt: number }): VideoTask => ({
-    ...(args.reference ? { reference: args.reference } : {}),
+    ...pickVideoMedia(args),
     ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}), provider: source.provider,
     ...(source.channel ? { channel: source.channel } : {}), ...(args.size ? { size: args.size.trim() } : {}),
     ...(args.planId ? { planId: args.planId } : {}),
@@ -442,12 +458,13 @@ function videoRunner(ctx: Context, config: Config, owner: string, source: VideoS
     createdAt: known?.createdAt ?? Date.now(), status: resume ? 'processing' : 'submitting', controller: new AbortController(), warnings: [],
   })
   const task = makeTask(resume?.film ?? resume?.clips[0])
+  if (resume?.clips[0] && !shots) Object.assign(task, report(resume.clips[0]))
   if (shots) {
     task.shotCount = shots.length
     task.quotaFailure = Promise.withResolvers<void>()
   }
   const request: VideoRequest | undefined = resume ? undefined
-    : { ...(reference ? { reference } : {}), prompt: source.prompt(args.prompt, model), model, extra: source.extra, ...(args.size ? { size: args.size.trim() } : {}), ...(args.seconds ? { seconds: args.seconds } : {}) }
+    : { ...media, prompt: source.prompt(args.prompt, model), model, extra: source.extra, ...(args.size ? { size: args.size.trim() } : {}), ...(args.seconds ? { seconds: args.seconds } : {}) }
   return { task, run }
 
   // One DSH job owns the whole story. Only the provider sees a request per shot.
@@ -608,6 +625,7 @@ export function registerVideoTools(ctx: Context, current: () => Config, hasPlann
       model: { type: 'string', description: 'Optional video model override. With provider=comfyui, the name of an imported workflow.' },
       size: { type: 'string', description: 'Aspect ratio or dimensions, e.g. 9:16. Use the same value for clips that will be joined.' },
       seconds: { type: 'string', description: 'Duration per clip in seconds, e.g. 8. For shots this applies to EACH clip, not the total.' },
+      ...videoMediaParameters,
       path: { type: 'string', description: 'Optional relative .mp4 export path inside the workspace.' },
     },
     output: submittedOutput(),
@@ -621,7 +639,11 @@ export function registerVideoTools(ctx: Context, current: () => Config, hasPlann
       const session = exec.agent?.session.header
       const workspace = session?.id && (await getDshWorkspacesFull()).find(ws => ws.sessionIds.includes(session.id))
       const { task, run } = await prepareVideo(ctx, current(), owner, {
-        ...args, ...(workspace ? { workspaceId: workspace.workspaceId } : {}),
+        prompt: args.prompt, ...(args.shots !== undefined ? { shots: args.shots } : {}),
+        ...(args.provider ? { provider: args.provider } : {}), ...(args.channel !== undefined ? { channel: args.channel } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}), ...(args.size !== undefined ? { size: args.size } : {}),
+        ...(args.seconds !== undefined ? { seconds: args.seconds } : {}), ...toolVideoMedia(args, exec.agent),
+        ...(workspace ? { workspaceId: workspace.workspaceId } : {}),
       })
       exec.signal.throwIfAborted()
       for (const [id, item] of tasks) if (item.finishedAt && task.createdAt - item.finishedAt > VIDEO_TIMEOUT_MS) tasks.delete(id)

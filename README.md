@@ -1,20 +1,24 @@
-# 147AI 视频适配 · 原型 3（本地加载修复）
+# 147AI 视频适配
 
 [配置与排障](docs/147ai/usage.md) · [架构设计](docs/147ai/architecture.md) · [接口契约](docs/147ai/api.md) · [开发、测试与发布](docs/147ai/development.md) · [变更记录](CHANGELOG.md)
 
 基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 的独立修改版。下方上游安装说明指向原版，不包含本适配。
 
+147AI `omni-fast` 在原视频工作台支持横屏、竖屏、方形，分辨率可选默认、720p 或 1080p。可用纯文字、1–5 张参考图、首帧或首尾帧。请求画幅、上游回报和成片尺寸分别展示，详见[使用说明](docs/147ai/usage.md#生成视频)。
+
+## 原型 4 · 0.14.1-147ai.4
+
 **在线安装（推荐）**：将下面整行粘贴到 DSH「插件 → 添加插件」的**包名**框，安装源保持默认。无需登录 GitHub、配置 Git 或本地编译。若已安装同名插件，请先备份设置和旧目录，确认可以下载安装包后再移除旧安装。
 
 ```text
-https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-3/dsh-image-gen-0.14.1-147ai.3.tgz
+https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-4/dsh-image-gen-0.14.1-147ai.4.tgz
 ```
 
-也可以输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。若在线安装失败，从 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-3) 下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将文件完整路径粘贴到同一输入框。不要选择 Source code。
+也可以输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。若在线安装失败，从 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-4) 下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将文件完整路径粘贴到同一输入框。不要选择 Source code。
 
 本地安装：解压本版安装包，在 DSH 的「插件 → 添加插件」中选择包含 `package.json` 的 `package` 目录。保留该目录。插件已内置所需的 Undici 模块，不必修改 DSH 的公共依赖。与原版同名，请先备份配置，不要同时加载两份。
 
-在视频设置的 **147AI** 行填写接口地址（默认 `https://nn.147ai.com/v1`）、独立 API Key 和模型 ID（例如 `omni-fast`）。使用 147AI 请求协议，不要选择 OpenAI 兼容渠道。保存后选择该来源，使用单段文字提示词和 `16:9` 或 `9:16`。时长由服务商决定，不提供分镜、参考图或视频编辑入口。提交超时请先核对上游记录，避免重复付费。
+在视频设置的 **147AI** 行填写接口地址（默认 `https://nn.147ai.com/v1`）、独立 API Key 和模型 ID（例如 `omni-fast`）。使用 147AI 请求协议，不要选择 OpenAI 兼容渠道。时长由服务商决定。提交超时请先核对上游记录，避免重复付费。
 
 已在 Linux 隔离环境验证 GitHub 免登录安装，生成接口使用模拟测试，未做 Windows 真机及付费生成验证。开发环境使用 Node 24、pnpm 11.7.0：`pnpm install --frozen-lockfile --ignore-scripts`，然后执行 `pnpm run typecheck`、`pnpm test`、`pnpm run build`。
 

@@ -8,12 +8,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveDshHome } from './dsh-home.js'
-import type { VideoProvider, VideoStudioInput } from './shared.js'
+import type { VideoMedia, VideoProvider, VideoReport } from './shared.js'
 
 /** Providers keep finished tasks for days at most, so older records cannot be tracked any more. */
 export const PENDING_VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-interface PendingBase {
+interface PendingBase extends VideoMedia, VideoReport {
   /** Plugin task ID. The stored video keeps this ID. */
   id: string
   owner: string
@@ -26,7 +26,6 @@ interface PendingBase {
   prompt: string
   size?: string
   seconds?: string
-  reference?: VideoStudioInput['reference']
   workspaceId?: string
   /** Workspace export decided at submission. */
   target?: { root: string; path: string }

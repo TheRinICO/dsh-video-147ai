@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { VIDEO_RATIOS, VIDEO_STUDIO_ROUTE, type VideoAsset, type VideoHistoryAsset, type VideoStudioInput, type VideoStudioState, type VideoStudioTask } from '../shared.js'
+import { MAX_147AI_IMAGES, pickVideoMedia, VIDEO_RATIOS, VIDEO_STUDIO_ROUTE, type VideoAsset, type VideoHistoryAsset, type VideoStudioInput, type VideoStudioState, type VideoStudioTask } from '../shared.js'
 import { type GalleryVideo, galleryVideos, isVideo, subscribeGallery, syncGalleryVideos } from './gallery-store.js'
 import { galleryRows, getItemRatio, videoGroupId } from './gallery-format.js'
 import type { PlanAction } from '../video-plans.js'
-import { durationRange, inputError, type VideoPlan } from '../video-plan.js'
+import { durationRange, inputError, sameVideoMedia, supportsVideoReference, type VideoPlan } from '../video-plan.js'
 
 export function planRequest(id: string, action: PlanAction) {
   return videoRequest<VideoPlan>('?plan=' + encodeURIComponent(id), {
@@ -43,6 +43,22 @@ export function running(task: VideoStudioTask): boolean {
   return ['submitting', 'processing', 'downloading'].includes(task.status)
 }
 
+function sameRequest(task: VideoStudioTask, input: VideoStudioInput): boolean {
+  return task.prompt.trim() === input.prompt.trim() && (task.provider ?? 'openai-compat') === input.provider
+    && sameVideoMedia(task, input) && task.channel === input.channel && task.size === input.size && task.seconds === input.seconds
+    && JSON.stringify(task.shots) === JSON.stringify(input.shots) && JSON.stringify(task.shotSeconds) === JSON.stringify(input.shotSeconds)
+}
+
+export function isPendingRequest(task: VideoStudioTask, input: VideoStudioInput): boolean {
+  return running(task) && sameRequest(task, input)
+}
+
+/** A failed local operation is not proof that the provider did not charge. */
+export function needs147Review(task: VideoStudioTask | undefined, input: VideoStudioInput, reviewed?: string): boolean {
+  return !!task && task.provider === '147ai' && task.task_id !== reviewed && task.workspaceId === input.workspaceId
+    && (task.status === 'failed' || task.status === 'timeout') && sameRequest(task, input)
+}
+
 /** Keep only process-persisted videos and clips referenced by a persisted film. */
 export function visibleStudioVideos(items: readonly GalleryVideo[], studioIds: ReadonlySet<string>): GalleryVideo[] {
   return items.filter(item => studioIds.has(item.id)
@@ -59,12 +75,53 @@ export interface StudioEntry {
   task?: VideoStudioTask
 }
 
+type StudioImage = NonNullable<VideoStudioInput['reference']>
+export type StudioImageSlot = 'reference' | 'firstFrame' | 'lastFrame'
+
+/** One image uses the original single-reference representation. No image means text only. */
+function withReferences(input: VideoStudioInput, images: StudioImage[]): VideoStudioInput {
+  const { reference, references, ...rest } = input
+  if (!images.length) return rest
+  return images.length === 1 ? { ...rest, reference: images[0]! } : { ...rest, references: images }
+}
+
+export function add147Images(input: VideoStudioInput, slot: StudioImageSlot, images: StudioImage[]): VideoStudioInput | undefined {
+  if (!images.length || input.provider !== '147ai') return
+  if (slot === 'reference') {
+    if (input.firstFrame || input.lastFrame) return
+    const combined = [...(input.reference ? [input.reference] : input.references ?? []), ...images]
+    if (combined.length <= MAX_147AI_IMAGES) return withReferences(input, combined)
+    return
+  }
+  if (input.reference || input.references || images.length !== 1 || input[slot] || (slot === 'lastFrame' && !input.firstFrame)) return
+  return { ...input, [slot]: images[0]! }
+}
+
+export function remove147Image(input: VideoStudioInput, slot: StudioImageSlot, index: number): VideoStudioInput {
+  if (slot === 'reference') return withReferences(input, (input.references ?? []).filter((_, i) => i !== index))
+  const { lastFrame, ...withoutLast } = input
+  if (slot === 'lastFrame') return withoutLast
+  const { firstFrame, ...withoutFrames } = withoutLast
+  return withoutFrames
+}
+
+/** Never transfer a provider-bound image, timing or resolution across the 147AI boundary. */
+export function switch147Channel(input: VideoStudioInput, next: VideoStudioState['channels'][number]): VideoStudioInput {
+  return {
+    provider: next.provider, prompt: input.prompt, size: input.size,
+    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    // The gallery can hand off a new image before the user has selected a provider.
+    ...(!input.provider && input.reference && supportsVideoReference(next.provider, next.model) ? { reference: input.reference } : {}),
+    ...(next.provider === 'openai-compat' && next.channel ? { channel: next.channel } : {}),
+  }
+}
+
 /** Reopen a finished asset with the parameters that are safe to reuse. */
 export function videoInputFromAsset(asset: VideoHistoryAsset): VideoStudioInput {
   const size = VIDEO_RATIOS.find(ratio => ratio === asset.size)
     ?? VIDEO_RATIOS.find(ratio => ratio === getItemRatio(asset)) ?? '9:16'
   const provider = asset.provider ?? (asset.channel ? 'openai-compat' : undefined)
-  if (provider === '147ai') return { provider, size: size === '16:9' ? size : '9:16', prompt: asset.prompt }
+  if (provider === '147ai') return { provider, size, prompt: asset.prompt, ...pickVideoMedia(asset) }
   const base = { size, ...(asset.reference ? { reference: asset.reference } : {}), ...(provider ? { provider } : {}),
     ...(provider === 'openai-compat' && asset.channel ? { channel: asset.channel } : {}) }
   if (asset.storyboard) {
@@ -88,8 +145,10 @@ export function studioSelection(entries: StudioEntry[], selected: string, partId
 /** A live task can finish before the next full history sync. Keep its editable inputs. */
 function taskMovie(task: VideoStudioTask, asset: VideoAsset): VideoHistoryAsset {
   return {
-    ...asset,
-    ...(task.reference ? { reference: task.reference } : {}),
+    ...asset, ...pickVideoMedia(task),
+    ...(task.provider === '147ai' ? { provider: task.provider, size: task.size } : {}),
+    ...(task.reportedRatio ? { reportedRatio: task.reportedRatio } : {}),
+    ...(task.reportedInputMode ? { reportedInputMode: task.reportedInputMode } : {}),
     ...(task.clips?.length ? { clipIds: task.clips.map(clip => clip.id) } : {}),
     ...(task.shots && task.shotSeconds ? { storyboard: { prompt: task.prompt, shots: task.shots, shotSeconds: task.shotSeconds } } : {}),
   }
@@ -103,7 +162,7 @@ export function studioEntries(items: GalleryVideo[], tasks: VideoStudioTask[]) {
     if (!entries.has(task.task_id)) entries.set(task.task_id, {
       id: task.task_id, prompt: task.prompt, createdAt: task.createdAt, task,
       ...(task.clips?.length ? { parts: task.clips.map(c => library.get(c.id) ?? c) } : {}),
-      ...(task.asset ? { asset: library.get(task.asset.id) ?? taskMovie(task, task.asset) } : {}),
+      ...(task.asset ? { asset: taskMovie(task, library.get(task.asset.id) ?? task.asset) } : {}),
     })
   }
   for (const { item, clips, originals } of galleryRows(items, false).rows) {
@@ -117,6 +176,9 @@ export function studioEntries(items: GalleryVideo[], tasks: VideoStudioTask[]) {
     if (clips && key) {
       entries.set(key, { id: key, prompt: clips[0]!.prompt, createdAt: item.createdAt, parts: clips })
     } else {
+      // A gallery sync may race the final task update. Preserve its 147AI request, not just the MP4.
+      const live = entries.get(item.id)
+      if (live?.task?.provider === '147ai' && live.asset) continue
       entries.set(item.id, { id: item.id, prompt: item.prompt, createdAt: item.createdAt, asset: item,
         ...(originals ? { parts: originals } : {}) })
     }

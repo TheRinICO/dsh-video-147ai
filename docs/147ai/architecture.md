@@ -7,7 +7,8 @@
 | 层 | 入口 | 职责 |
 | --- | --- | --- |
 | 配置 | [video-config](../../src/video-config.ts) | `videoChannels['147ai']` 保存模型、地址和凭据引用，`videoSource` 选择来源 |
-| 展示 | [Studio](../../src/client/video-studio.tsx) | 切换渠道清理不兼容参数，屏蔽分镜与上传 |
+| 展示 | [Studio](../../src/client/video-studio.tsx)、[计划卡](../../src/client/video-plan-card.tsx) | 按渠道和模型限制可选参数，复用附件导入、预览、确认和历史入口 |
+| 素材 | [video-reference](../../src/video-reference.ts) | 工具按会话解析附件；保存草稿只留引用，生成前统一读图，拒绝混用和缺失 |
 | 校验 | [video-plan](../../src/video-plan.ts)、[video-tools](../../src/video-tools.ts) | 校验草稿和工具请求；禁止不支持的参数触发付费 |
 | 路由 | [video-sources](../../src/video-sources.ts) | 按视频来源构造 API，不借用图片代理或密钥 |
 | 协议 | [video-147ai](../../src/video-147ai.ts) | 序列化、状态转换和下载；使用公共 HTTP 层 |
@@ -20,14 +21,14 @@ sequenceDiagram
   participant U as Studio / AI 工具
   participant H as Host
   participant A as 147AI
-  U->>H: 提示词和比例
-  H->>H: 校验来源、参数与凭据
+  U->>H: 提示词、画幅、可选分辨率和附件引用
+  H->>H: 校验来源、参数与凭据，读完全部附件
   H->>A: POST /videos（仅一次）
   A-->>H: 上游任务 ID
   H->>H: 持久化待完成任务
   loop 直到任务终止或等待超时
     H->>A: GET /videos/{id}
-    A-->>H: 状态
+    A-->>H: 状态，可选画幅及输入模式
   end
   opt 任务成功
     H->>A: GET /videos/{id}/content

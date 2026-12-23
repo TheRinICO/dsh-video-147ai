@@ -1,4 +1,4 @@
-import { VIDEO_RATIOS, type VideoProvider, type VideoStudioInput, type VideoStudioTask } from './shared.js'
+import { MAX_147AI_IMAGES, VIDEO_RATIOS, VIDEO_RESOLUTIONS, type VideoAsset, type VideoMedia, type VideoProvider, type VideoStudioInput, type VideoStudioTask } from './shared.js'
 
 export interface VideoPlan {
   id: string
@@ -19,13 +19,52 @@ export interface DurationRange { min: number; max: number; step: number; known: 
 export const MAX_SHOTS = 32
 
 // A relay with an identical model name may use a different contract.
+export function isOmni147(provider?: VideoProvider, model = '') {
+  return provider === '147ai' && model.trim().toLowerCase() === 'omni-fast'
+}
+
 export function supportsVideoReference(provider?: VideoProvider, model = '') {
-  return provider === 'google' && /^(?:models\/)?gemini-omni-(?:1\.1-flash|1\.2-flash)(?:-preview)?$/.test(model.trim().toLowerCase())
+  return isOmni147(provider, model) || provider === 'google' && /^(?:models\/)?gemini-omni-(?:1\.1-flash|1\.2-flash)(?:-preview)?$/.test(model.trim().toLowerCase())
+}
+
+/** Check the envelope before resolving attachments, and again at the native HTTP boundary. */
+type MediaFields = Partial<Record<keyof VideoMedia, unknown>>
+export function videoMediaError(input: MediaFields, provider?: VideoProvider) {
+  const { reference, references, firstFrame, lastFrame, resolution } = input
+  if (resolution !== undefined && (provider !== '147ai' || !VIDEO_RESOLUTIONS.some(r => r === resolution))) return 'resolution'
+  if (references !== undefined && (!Array.isArray(references) || !references.length || references.length > MAX_147AI_IMAGES
+    || references.some(image => !image))) return 'media'
+  if (reference === null || firstFrame === null || lastFrame === null || lastFrame !== undefined && firstFrame === undefined) return 'media'
+  if (Number(reference !== undefined) + Number(references !== undefined) + Number(firstFrame !== undefined) > 1) return 'media'
+  if (provider !== '147ai' && (references !== undefined || firstFrame !== undefined)) return 'media'
+  return undefined
+}
+
+export function assert147Input(input: MediaFields & { model: string; size?: string; seconds?: string; shots?: unknown; shotSeconds?: unknown }) {
+  const model = input.model.trim().toLowerCase()
+  if (!model || model === 'omni-fast-v2v') throw new Error('147ai requires a video generation model, not video editing')
+  if (input.seconds !== undefined || input.shots !== undefined || input.shotSeconds !== undefined) {
+    throw new Error('147ai supports a single clip. Omit seconds and shots; the provider sets the duration.')
+  }
+  if (input.size !== undefined && !VIDEO_RATIOS.some(r => r === input.size)) throw new Error('147ai supports 16:9, 9:16 or 1:1')
+  if (!isOmni147('147ai', model) && input.size === '1:1') throw new Error('147ai square video requires omni-fast')
+  const error = videoMediaError(input, '147ai')
+  if (error === 'resolution') throw new Error('147ai resolution must be 720p or 1080p')
+  if (error) throw new Error(`147ai requires either 1–${MAX_147AI_IMAGES} reference images or a first frame with an optional last frame`)
+  if (!isOmni147('147ai', model) && (input.resolution !== undefined || input.reference !== undefined
+    || input.references !== undefined || input.firstFrame !== undefined)) throw new Error('147ai images and resolution require omni-fast')
+}
+
+export function videoRatioReport(item: VideoStudioTask | VideoAsset, zh: boolean): string {
+  if (item.provider !== '147ai') return ''
+  const requested = (zh ? '请求 ' : 'Requested ') + (item.size || '—') + (item.resolution ? ' · ' + item.resolution : '')
+  const report = item.reportedRatio ? (zh ? '上游 ' : 'Provider ') + item.reportedRatio : zh ? '上游未回传画幅' : 'No ratio reported'
+  return requested + ' / ' + report + (item.reportedInputMode ? ` (${item.reportedInputMode})` : '')
 }
 
 export function durationRange(provider?: VideoProvider, model = ''): DurationRange {
   const name = model.trim().toLowerCase()
-  if (supportsVideoReference(provider, name)) {
+  if (provider === 'google' && supportsVideoReference(provider, name)) {
     return { min: 3, max: 15, step: 1, known: true }
   }
   if (provider === 'seedream') {
@@ -87,11 +126,9 @@ export function validateTimings(range: DurationRange, shots?: string[], times?: 
 export function inputError(input: VideoStudioInput, range: DurationRange) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8000) return 'prompt'
   if (!VIDEO_RATIOS.some(size => size === input.size)) return 'ratio'
-  if (input.provider === '147ai') {
-    if (input.size !== '16:9' && input.size !== '9:16') return 'ratio'
-    if (input.seconds !== undefined || input.shots || input.shotSeconds) return 'time'
-    if (input.reference) return 'prompt'
-  }
+  const media = videoMediaError(input, input.provider)
+  if (media) return media
+  if (input.provider === '147ai' && (input.seconds !== undefined || input.shots !== undefined || input.shotSeconds !== undefined)) return 'time'
   // Gemini Omni accepts only these two aspect ratios.
   if (input.provider === 'google' && input.size !== '16:9' && input.size !== '9:16') return 'ratio'
   if (input.shots && (!Array.isArray(input.shots) || input.shots.some(s => typeof s !== 'string' || !s.trim() || s.length > 2000))) return 'shot'
@@ -105,8 +142,14 @@ export function totalSeconds(input: VideoStudioInput) {
   return input.shotSeconds?.reduce((a, b) => a + b, 0) ?? Number(input.seconds ?? 0)
 }
 
+export function sameVideoMedia(before: VideoMedia, after: VideoMedia) {
+  return before.resolution === after.resolution && before.reference?.attachmentId === after.reference?.attachmentId
+    && before.firstFrame?.attachmentId === after.firstFrame?.attachmentId && before.lastFrame?.attachmentId === after.lastFrame?.attachmentId
+    && before.references?.length === after.references?.length
+    && (before.references ?? []).every((ref, i) => ref.attachmentId === after.references?.[i]?.attachmentId)
+}
+
 export function sameShot(before: VideoStudioInput, after: VideoStudioInput, i: number) {
-  return before.provider === after.provider && before.channel === after.channel && before.size === after.size
-    && before.reference?.attachmentId === after.reference?.attachmentId
+  return before.provider === after.provider && before.channel === after.channel && before.size === after.size && sameVideoMedia(before, after)
     && before.prompt === after.prompt && before.shots?.[i] === after.shots?.[i] && before.shotSeconds?.[i] === after.shotSeconds?.[i]
 }

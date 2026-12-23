@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Clapperboard, PanelsTopLeft, RotateCw, Sparkles } from 'lucide-react'
 import { thumbUrlFor } from '../shared.js'
-import { durationRange, splitDuration, totalSeconds, type VideoPlan } from '../video-plan.js'
+import { durationRange, splitDuration, totalSeconds, videoRatioReport, type VideoPlan } from '../video-plan.js'
 import type { ConversationNodeDefinitionLike } from './image-result-node.js'
 import type { LocaleService } from './gallery-view.js'
 import { uiLanguage } from './locale-language.js'
@@ -71,6 +71,9 @@ export function VideoPlanCard({ node, locale, sessionId }: {
   useEffect(() => { setChoice(undefined) }, [plan?.revision, plan?.id])
   if (!plan) return <button type="button" onClick={reload}>{readError || (zh ? '正在读取方案…' : 'Loading draft…')}</button>
   const { input, model, revision, id, task } = plan
+  const native147 = input.provider === '147ai'
+  const images = input.firstFrame ? [input.firstFrame, ...(input.lastFrame ? [input.lastFrame] : [])]
+    : input.reference ? [input.reference] : input.references ?? []
   const range = durationRange(input.provider, model)
   const total = totalSeconds(input)
   const times = choice ?? input.shotSeconds ?? (total ? [total] : [])
@@ -119,11 +122,19 @@ export function VideoPlanCard({ node, locale, sessionId }: {
       <b><Clapperboard size={17}/>{zh ? '视频方案' : 'Video plan'}</b>
       {done && <span role="status" className="ig-film-complete"><CircleCheck size={14}/>
         {zh ? '成片已完成' : 'Film ready'} · {done.seconds}s</span>}
-      <small>{model} · {input.size}</small>
+      <small>{native147 && '147AI · '}{model} · {input.size}
+        {native147 && ' · ' + (input.resolution ?? (zh ? '默认分辨率' : 'Default resolution'))}</small>
     </div>
-    {input.reference && <div className="ig-film-row">
-      <img src={thumbUrlFor(input.reference, 128)} alt={zh ? '参考图' : 'Reference'} width={44} height={44} style={{ objectFit: 'contain', borderRadius: 6 }}/>
-      <small>{zh ? '参考图随提示词发送至每一镜' : 'Image reference sent with every shot'}</small>
+    {images.length > 0 && <div className="ig-film-row">
+      {images.map((image, i) => {
+        const label = input.firstFrame ? (zh ? ['首帧', '尾帧'] : ['First frame', 'Last frame'])[i]
+          : (zh ? '参考图' : 'Reference') + (images.length > 1 ? ` ${i + 1}` : '')
+        return <span className="ig-film-row" key={i}>
+          <img src={thumbUrlFor(image, 128)} alt={native147 ? '' : label} width={44} height={44} style={{ objectFit: 'contain', borderRadius: 6 }}/>
+          {native147 && <small>{label}</small>}
+        </span>
+      })}
+      {!native147 && <small>{zh ? '参考图随提示词发送至每一镜' : 'Image reference sent with every shot'}</small>}
     </div>}
     {times.length > 0 && <ShotTimeline times={times} zh={zh}/>}
     {task ? <details className="ig-plan-details">
@@ -134,8 +145,10 @@ export function VideoPlanCard({ node, locale, sessionId }: {
         aria-pressed={times.join() === values.join()} onClick={() => setChoice(values)}>{values.join(' + ')}s</button>)}
     </div>}
     {!task && <small>{total ? total + 's · ' : ''}{count - (plan.reuse?.length ?? 0)} {zh ? '次生成请求' : 'generation requests'}
+      {native147 && (zh ? ' · 时长由 147AI 决定' : ' · Duration set by 147AI')}
       {count > 1 && (zh ? ' · 独立生成再拼接，动作可能不连续' : ' · Separate clips may differ in motion')}</small>}
     {active && <div role="status">{zh ? '正在生成' : 'Generating'} · {task.finished_shots ?? 0}/{count}</div>}
+    {native147 && task && !done && <small>{videoRatioReport(task, zh)}</small>}
     {missing && <div role="status">{zh ? '仅完成部分分镜' : 'Partial result'} · {clips.length}/{count}
       {zh ? '，下方为已完成的片段' : ' · Showing completed clips'}</div>}
     {resumable && <div role="status">{zh ? '上游已受理的任务还可以继续完成，不会再次扣费。' : 'The provider accepted this work. It can be finished without paying again.'}</div>}

@@ -3,9 +3,9 @@ import { streamPublicFile } from './public-image-download.js'
 import { assertStrictDownloadTransport, type ProviderTransport } from './provider-transport.js'
 import { redactSecrets } from './redact.js'
 import { videoEndpointProblem } from './video-config.js'
+import type { VideoMedia, VideoReport } from './shared.js'
 
-export interface VideoRequest {
-  reference?: { data: string; mediaType: string }
+export interface VideoRequest extends VideoMedia<{ data: string; mediaType: string }> {
   prompt: string
   model: string
   size?: string
@@ -13,7 +13,7 @@ export interface VideoRequest {
   extra?: Record<string, unknown>
 }
 
-export interface VideoState {
+export interface VideoState extends VideoReport {
   status: 'queued' | 'processing' | 'completed'
   progress?: number
   warnings: string[]

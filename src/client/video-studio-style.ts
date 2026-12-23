@@ -47,6 +47,10 @@ export const VIDEO_STUDIO_STYLE = `
 .ig-vs-reference strong,.ig-vs-reference small{display:block;font-size:12px}
 .ig-vs-reference small{color:var(--ig-fg-2);font-size:11px}
 .ig-vs-reference button:last-child{margin-left:auto;color:var(--ig-blue);flex:none}
+.ig-vs-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:6px}
+.ig-vs-images .ig-vs-reference{flex-direction:column;gap:4px;padding:6px;font-size:12px;text-align:center}
+.ig-vs-images .ig-vs-reference button:last-child{margin-left:0;justify-content:center}
+.ig-vs-images .ig-vs-reference button[aria-pressed=true]{outline:2px solid var(--ig-blue);border-radius:6px}
 .ig-vs-reference-add{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px dashed var(--ig-blue-line);border-radius:10px;color:var(--ig-fg-2);font-size:11px}
 .ig-vs-reference-add button{display:inline-flex;align-items:center;gap:6px;color:var(--ig-blue);font-size:12px}
 .ig-vs-reference-add small{flex:1 1 180px;color:var(--ig-fg-2)}

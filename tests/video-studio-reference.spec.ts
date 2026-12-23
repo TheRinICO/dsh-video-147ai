@@ -23,7 +23,8 @@ vi.mock('react', async importOriginal => ({
 
 const relay = { id: 'openai-compat:relay', provider: 'openai-compat', channel: 'relay', label: 'Relay', model: 'relay-video', configured: true }
 const google = { id: 'google', provider: 'google', label: 'Google', model: 'gemini-omni-1.2-flash', configured: true }
-vi.mock('../src/client/video-studio-state.js', () => ({
+vi.mock('../src/client/video-studio-state.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/client/video-studio-state.js')>(),
   useStudioVideos: () => ({ channels: [relay, google], defaultSource: relay.id, items: [], tasks: [], reload: vi.fn() }),
   usePlanStatus: () => ({}),
   studioEntries: () => [],

@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Config } from './config.js'
-import { VIDEO_RATIOS, VIDEO_PROVIDERS, type VideoAsset, type VideoStudioInput, type VideoStudioTask } from './shared.js'
+import { VIDEO_RATIOS, VIDEO_PROVIDERS, pickVideoMedia, type VideoAsset, type VideoMedia, type VideoStudioInput, type VideoStudioTask } from './shared.js'
 import { durationRange, inputError, sameShot, splitDuration, totalSeconds, type VideoPlan } from './video-plan.js'
-import { videoReference } from './video-reference.js'
-import { selectVideoSource } from './video-sources.js'
+import { canonicalVideoMedia, toolVideoMedia, videoMediaParameters } from './video-reference.js'
+import { selectVideoSource, type VideoSource } from './video-sources.js'
 import { readVideo } from './video-store.js'
 import { pendingWork } from './video-pending.js'
 import { prepareVideo, resumeVideo, snapshot, videoTasks, type VideoTask } from './video-tools.js'
@@ -82,8 +82,11 @@ async function legacyRetry(original: RecordData): Promise<string | undefined> {
   return match
 }
 
+const imageFields = ['reference', 'references', 'firstFrame', 'lastFrame'] as const
+const draftFields = ['provider', 'channel', 'prompt', 'size', 'seconds', 'shots', 'shotSeconds', 'workspaceId', ...imageFields, 'resolution']
+
 function checked(config: Config, input: VideoStudioInput, model?: string) {
-  if (!input || Object.keys(input).some(k => !['provider','channel','prompt','size','seconds','shots','shotSeconds','workspaceId','reference'].includes(k))
+  if (!input || Object.keys(input).some(k => !draftFields.includes(k))
     || !input.provider || !VIDEO_PROVIDERS.includes(input.provider)
     || (input.provider === 'openai-compat' ? typeof input.channel !== 'string' || !input.channel.trim() : input.channel !== undefined)
     || (input.workspaceId !== undefined && (typeof input.workspaceId !== 'string' || !input.workspaceId || input.workspaceId.length > 512))) {
@@ -91,7 +94,7 @@ function checked(config: Config, input: VideoStudioInput, model?: string) {
   }
   const source = selectVideoSource(config, input.provider, input.channel)
   if (source.model !== model) throw new Error('Video model changed. Review the channel before submitting.')
-  if (input.reference !== undefined) input.reference = videoReference(input.reference, source.provider, source.model)
+  Object.assign(input, canonicalVideoMedia(input, source.provider, source.model))
   const reason = inputError(input, durationRange(source.provider, source.model))
   if (reason) throw new Error('Invalid video draft: ' + reason)
   if ((input.seconds || input.shotSeconds) && ('seconds' in source.extra || 'duration' in source.extra
@@ -99,6 +102,31 @@ function checked(config: Config, input: VideoStudioInput, model?: string) {
     throw new Error('The channel extra fields override duration. Remove the override or use the model default.')
   }
   return source
+}
+
+function accountChanged(plan: VideoPlan, source: VideoSource) {
+  return plan.sourceEndpoint !== undefined && source.baseURL !== plan.sourceEndpoint
+    || plan.sourceKeyRef !== undefined && source.keyRef !== plan.sourceKeyRef
+}
+
+const accountError = 'Video channel endpoint or credential changed. Restore the channel or review the new account and start a new draft.'
+
+function hasImages(media: VideoMedia) {
+  return imageFields.some(key => media[key] !== undefined)
+}
+
+// Chat edits are patches. An explicit set of images replaces all old images;
+// a wording or resolution edit must not drop a frame or forward it to a different account.
+function editedMedia(prev: VideoPlan | undefined, source: VideoSource, media: VideoMedia): VideoMedia {
+  if (!prev) return media
+  const sameChannel = prev.input.provider === source.provider && prev.input.channel === source.channel && prev.model === source.model
+  if (hasImages(prev.input) && !hasImages(media)) {
+    if (!sameChannel || accountChanged(prev, source)) {
+      throw new Error('The video channel changed. Provide the images again for this channel or start a new draft.')
+    }
+    return { ...pickVideoMedia(prev.input), ...media }
+  }
+  return sameChannel && prev.input.resolution !== undefined ? { resolution: prev.input.resolution, ...media } : media
 }
 
 function describe(plan: VideoPlan, task: VideoTask): VideoStudioTask {
@@ -173,6 +201,9 @@ export function createVideoPlans(ctx: Context, current: () => Config) {
         if (!input || revision !== (existing?.plan.revision ?? 0) || existing?.plan.task) throw new Error('Draft changed. Reload before editing.')
         if (existing && existing.plan.input.workspaceId !== input.workspaceId) throw new Error('Workspace changed')
         const source = checked(current(), input, request.model)
+        // Studio saves immediately before submitting. Don't silently rebind a draft to a changed account.
+        if (existing && existing.plan.input.provider === source.provider && existing.plan.input.channel === source.channel
+          && accountChanged(existing.plan, source)) throw new Error(accountError)
         const plan: VideoPlan = { id, cardId: existing?.plan.cardId ?? id, input, revision: revision + 1, model: source.model, sourceEndpoint: source.baseURL, ...(source.keyRef ? { sourceKeyRef: source.keyRef } : {}) }
         const originals = existing?.plan.model === plan.model
           ? existing?.originals?.filter(c => sameShot(existing.plan.input, input, c.shotIndex! - 1)) : undefined
@@ -216,6 +247,8 @@ export function createVideoPlans(ctx: Context, current: () => Config) {
         if (record?.owner === existing.owner) {
           const clips = await restoreFilmClips(record, existing.owner)
           plan.task = { ...plan.task, status: 'completed', asset: record.asset, warnings: record.asset.warnings,
+            ...(record.asset.reportedRatio ? { reportedRatio: record.asset.reportedRatio } : {}),
+            ...(record.asset.reportedInputMode ? { reportedInputMode: record.asset.reportedInputMode } : {}),
             ...(clips.length && record.clipIds ? { clips, shot_count: record.clipIds.length, finished_shots: clips.length } : {}), progress: 100 }
         } else if (plan !== existing.plan || !await resume().catch(() => false)) {
           // DSH stopped while this task ran. Accepted upstream work is tracked
@@ -250,10 +283,7 @@ export function createVideoPlans(ctx: Context, current: () => Config) {
       if (action !== 'generate') throw new Error('Unsupported draft operation')
       const config = current()
       const source = checked(config, plan.input, plan.model)
-      if (plan.sourceEndpoint !== undefined && source.baseURL !== plan.sourceEndpoint
-        || plan.sourceKeyRef !== undefined && source.keyRef !== plan.sourceKeyRef) {
-        throw new Error('Video channel endpoint or credential changed. Review and save the plan again before submitting.')
-      }
+      if (accountChanged(plan, source)) throw new Error(accountError)
       const workspaceId = plan.input.workspaceId
       const workspace = workspaceId ? (await getDshWorkspacesFull()).find(w => w.workspaceId === workspaceId) : undefined
       if (workspaceId && !workspace) throw new Error('Workspace unavailable')
@@ -290,16 +320,17 @@ export type VideoPlans = ReturnType<typeof createVideoPlans>
 export function registerPlanTool(ctx: Context, current: () => Config, plans: VideoPlans) {
   ctx.tools.register(defineTool({
     name: 'plan_video',
-    description: 'Create or edit a video draft before any multi-shot generation. No charge for planning. Provide prompt (shared style), ordered shots and total_seconds. Use the fewest shots that fit. Use action=read to see edits made in Studio. Stop after showing the card. Only on a subsequent explicit user confirmation use action=generate with the existing plan_id and revision. The card handles progress and delivery.',
+    description: 'Create or edit a video draft at no charge. For a single clip provide a prompt; 147AI supports only a single clip without timing. Before multi-shot generation provide shared style, ordered shots and total_seconds. Use the fewest shots that fit. Use action=read to see edits made in Studio. Stop after showing the card. Only on a subsequent explicit user confirmation use action=generate with the existing plan_id and revision. The card handles progress and delivery.',
     parameters: {
       action: { type: 'string', enum: ['save', 'read', 'generate'], required: true },
-      plan_id: { type: 'string', description: 'Existing draft in this session. Omit for a new plan.' },
+      plan_id: { type: 'string', description: 'Existing draft in this session. Omit for a new plan. On save, omit all image fields to retain images, or supply the full replacement set.' },
       revision: { type: 'integer', description: 'Latest revision for edits and confirmation.' },
       prompt: { type: 'string', description: 'Shared style, setting and characters, or single clip prompt.' },
       shots: { type: 'array', items: { type: 'string' }, description: '2–32 scenes in order. Keep shared constraints in prompt. Omit duration labels in prose because the card can retime shots. Omit for a single clip.' },
       total_seconds: { type: 'integer', description: 'Total requested film duration in whole seconds.' },
       shot_seconds: { type: 'array', items: { type: 'integer' }, description: 'Optional individual durations, must sum to total_seconds.' },
       size: { type: 'string', enum: [...VIDEO_RATIOS] },
+      ...videoMediaParameters,
       provider: { type: 'string', enum: [...VIDEO_PROVIDERS] }, channel: { type: 'string' },
     },
     output: {
@@ -315,6 +346,7 @@ export function registerPlanTool(ctx: Context, current: () => Config, plans: Vid
       if (!owner) throw new Error('Video plans require a live session')
       const id = args.plan_id ?? randomUUID()
       const rev = args.revision ?? 0
+      const media = toolVideoMedia(args, exec.agent, 'plan')
       let plan: VideoPlan
       if (args.action === 'save') {
         const prev = args.plan_id ? await plans.access(id, { action: 'read' }, owner) : undefined
@@ -333,7 +365,7 @@ export function registerPlanTool(ctx: Context, current: () => Config, plans: Vid
         const workspace = prev ? undefined : (await getDshWorkspacesFull()).find(w => w.sessionIds.includes(exec.agent!.session.header.id))
         const workspaceId = prev?.input.workspaceId ?? workspace?.workspaceId
         const input: VideoStudioInput = {
-          ...(prev?.input.reference ? { reference: prev.input.reference } : {}),
+          ...editedMedia(prev, source, media),
           prompt: args.prompt ?? prev?.input.prompt ?? '', size: args.size ?? prev?.input.size ?? '9:16',
           provider: source.provider, ...(source.channel ? { channel: source.channel } : {}), ...(workspaceId ? { workspaceId } : {}),
           ...(shots && times ? { shots, shotSeconds: times } : total ? { seconds: String(total) } : {}),
@@ -341,10 +373,14 @@ export function registerPlanTool(ctx: Context, current: () => Config, plans: Vid
         plan = await plans.access(id, { action: 'save', input, model: source.model, revision: rev }, owner)
       } else {
         if (!args.plan_id) throw new Error('Missing plan_id')
+        if (Object.keys(args).some(key => !['action', 'plan_id', 'revision'].includes(key))) {
+          throw new Error('Use action=save to review changes to the plan before generating.')
+        }
         plan = await plans.access(id, { action: args.action === 'generate' ? 'generate' : 'read', revision: rev }, owner)
       }
       return { plan_id: plan.id, ...(plan.cardId && plan.cardId !== plan.id ? { card_id: plan.cardId } : {}),
         revision: plan.revision, detail: JSON.stringify({ ...plan.input, model: plan.model,
+          reportedRatio: plan.task?.reportedRatio, reportedInputMode: plan.task?.reportedInputMode,
           status: plan.task?.status ?? 'draft', message: plan.task ? 'The card tracks this task. Do not resubmit.'
             : 'The interactive card shows the current plan and status. Invite review briefly. Do not repeat mutable timings or status in chat. Stop and wait for confirmation.' }) }
     },

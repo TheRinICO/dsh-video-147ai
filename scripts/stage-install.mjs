@@ -9,7 +9,7 @@ const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-image-gen')
 const repo = 'https://github.com/TheRinICO/dsh-video-147ai'
 const { scripts, devDependencies, types, packageManager, files, ...pkg } = manifest
-pkg.description = 'DSH 图像生成插件 · 含独立 147AI 文生视频，预编译安装版'
+pkg.description = 'DSH 图像生成插件 · 含独立 147AI 视频服务商，预编译安装版'
 pkg.repository = { type: 'git', url: `git+${repo}.git` }
 pkg.homepage = `${repo}#readme`
 pkg.bugs = { url: `${repo}/issues` }
@@ -38,7 +38,7 @@ await writeFile(join(output, 'README.md'), `# DSH 图像生成与 147AI 视频 �
 
 \`git+${repo}.git#install\`
 
-安装后在视频设置中找到 **147AI**，填写独立 API Key、接口地址和模型 ID。此版本仅支持单段文生视频。创建任务超时请先核对上游记录，不要重复提交。
+安装后在视频设置中找到 **147AI**，填写独立 API Key、接口地址和模型 ID。omni-fast 支持单段文生视频、1–5 张参考图或首帧及可选尾帧；时长由上游决定。创建任务超时请先核对上游记录，不要重复提交。
 
 [配置与排障](${repo}/blob/main/docs/147ai/usage.md) · [源码与变更记录](${repo}/tree/main)
 `)

@@ -7,7 +7,7 @@
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm run typecheck
-pnpm exec vitest run tests/147ai-source.spec.ts tests/video-147ai.spec.ts tests/video-generate.spec.ts
+pnpm exec vitest run tests/147ai-source.spec.ts tests/video-147ai.spec.ts tests/147ai-plans.spec.ts tests/147ai-studio.spec.ts tests/video-generate.spec.ts
 pnpm run test --maxWorkers=2
 pnpm run build
 ```
@@ -20,10 +20,12 @@ pnpm run build
 | --- | --- | --- |
 | 配置 | [来源用例](../../tests/147ai-source.spec.ts) | 默认未启用、独立凭据、来源可选 |
 | 协议 | [适配器用例](../../tests/video-147ai.spec.ts) | 请求体使用正确比例；失败不重提；轮询和下载可用 |
-| 集成 | [任务用例](../../tests/video-generate.spec.ts) | 本地模拟服务收到一次 POST，查询、下载后保存 MP4 |
+| 集成 | [任务用例](../../tests/video-generate.spec.ts) | 本地模拟服务只收到一次 POST；下载失败后原任务恢复；区分请求、上游报告和 MP4 宽高 |
+| 草稿与工具 | [计划用例](../../tests/147ai-plans.spec.ts) | 保留素材顺序和分辨率；拒绝混用、错误会话、草稿版本或渠道绑定变化 |
+| 历史与切换 | [工作台状态用例](../../tests/147ai-studio.spec.ts) | 新增、删除、切换、复用不篡改原请求；缺失的上游画幅不猜测 |
 | 兼容性 | 完整 Vitest | 检查失败与新增跳过项，不能仅运行新增用例 |
 | 本地加载 | `pnpm run test:package`（需系统 tar） | 除包管理器安装外，还要解压同一包并以目录链接加载，在阻止外部 Undici 导入时验证启动、设置和重启 |
-| 工作台 | 在隔离测试环境手动切换来源 | 横竖屏可选，不携带旧时长、图片或分镜；切回原渠道功能正常 |
+| 工作台 | 在隔离测试环境手动切换来源 | `omni-fast` 三种画幅与两档分辨率可选；检查单图、多图、首尾帧、聊天确认卡和切换撤销；原渠道正常 |
 
 自动化测试不需要真实 API Key。付费联调是单独验收项：事先确认测试额度和请求数量，核对上游任务 ID、账单、实际画幅与播放情况。超时先查原任务。
 

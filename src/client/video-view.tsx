@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { ChevronLeft, ChevronRight, Download, Film } from 'lucide-react'
-import { videoQuotaExhausted, videoUrl, type VideoAsset, type VideoStudioInput } from '../shared.js'
+import { pickVideoMedia, videoQuotaExhausted, videoUrl, type VideoAsset, type VideoStudioInput } from '../shared.js'
+import { videoRatioReport } from '../video-plan.js'
 import type { ConversationNodeDefinitionLike } from './image-result-node.js'
 import type { LocaleService } from './gallery-view.js'
 import { syncGalleryVideos, type GalleryVideo } from './gallery-store.js'
@@ -193,7 +194,10 @@ function VideoCard({ asset, lang, children }: {
         <Download size={14} />{zh ? '下载' : 'Download'}
       </a>
     </div>
-    {asset.warnings.map((warning, i) => <div key={i} role="note">{warning}</div>)}
+    {asset.provider === '147ai' && <div style={{ overflowWrap: 'anywhere' }}>{videoRatioReport(asset, zh)}</div>}
+    {asset.warnings.map((warning, i) => <div key={i} role="note">{zh ? warning
+      .replace(/^Requested (.+), provider reported (.+)\.$/, '请求 $1，上游回报 $2。')
+      .replace(/^Requested (.+), received (.+)\.$/, '请求 $1，实际生成 $2。') : warning}</div>)}
     {error && <div role="alert">{error}</div>}
   </article>
 }
@@ -242,7 +246,7 @@ export function videoGalleryRecords(assets: readonly VideoAsset[], film?: VideoA
   const session = sessionId ? { sessionId } : {}
   // Replaying a saved plan also upgrades older cards. Only carry editable settings,
   // never the plan ID, workspace destination or the list of previously paid shots.
-  const settings = input ? { size: input.size, ...(input.reference ? { reference: input.reference } : {}), ...(input.provider ? { provider: input.provider } : {}),
+  const settings = input ? { size: input.size, ...pickVideoMedia(input), ...(input.provider ? { provider: input.provider } : {}),
     ...(input.channel ? { channel: input.channel } : {}) } : {}
   const clipGroup = !film && assets.length > 1 ? assets[0]!.filmId ?? assets[0]!.id : undefined
   const records: GalleryVideo[] = assets.map((asset, clipIndex) => {

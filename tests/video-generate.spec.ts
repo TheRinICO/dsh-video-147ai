@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { prepareVideo, registerVideoTools, snapshot, VIDEO_DOWNLOAD, type VideoTask } from '../src/video-tools.js'
-import { videoDefinition } from '../src/client/video-view.js'
-import { readVideo } from '../src/video-store.js'
+import { prepareVideo, registerVideoTools, resumeVideo, snapshot, VIDEO_DOWNLOAD, type VideoTask } from '../src/video-tools.js'
+import { videoDefinition, videoGalleryRecords } from '../src/client/video-view.js'
+import { readVideo, videoHistory } from '../src/video-store.js'
+import { readPending } from '../src/video-pending.js'
+import { videoRatioReport } from '../src/video-plan.js'
 import { listen } from './fixtures/listen.js'
 
 // The poll loop waits five seconds or more between requests.
@@ -116,6 +118,77 @@ describe('video generation from a configured source', () => {
     expect(calls).toEqual(['POST /v1/videos', 'GET /v1/videos/job', 'GET /v1/videos/job/content'])
     expect(await readVideo(task.id)).toBeDefined()
     expect(saved).toEqual([file])
+  })
+
+  it('keeps the requested, reported and actual 147ai ratios distinct across a download failure and restart', async () => {
+    await credential('DSH_VIDEO_GEN_147AI_KEY', 'mock-147ai')
+    const firstFrame = { attachmentId: 'sha256:start', bytes: 5, width: 32, height: 48, mediaType: 'image/jpeg' as const }
+    const lastFrame = { ...firstFrame, attachmentId: 'sha256:end', bytes: 3, mediaType: 'image/webp' as const }
+    const readImage = vi.fn().mockResolvedValueOnce({ ref: firstFrame, data: Buffer.from('start') })
+      .mockResolvedValueOnce({ ref: lastFrame, data: Buffer.from('end') })
+    const host = { ...ctx, attachments: { ...ctx.attachments, readImage, imageLimits: { maxImageBytes: 1024 } } } as unknown as Context
+    const requests: string[] = []
+    const posts: unknown[] = []
+    let polls = 0
+    const server = createServer(async (req, res) => {
+      requests.push(`${req.method} ${req.url}`)
+      let text = ''
+      for await (const chunk of req) text += chunk
+      if (req.method === 'POST') {
+        posts.push(JSON.parse(text))
+        res.end(JSON.stringify({ id: 'public', task_id: 'internal', aspect_ratio: '9:16', input_mode: 'first-last-frame' }))
+      } else if (req.url?.endsWith('/content')) {
+        if (polls > 2) return sendFile(res)
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{}')
+      } else {
+        res.end(JSON.stringify(++polls === 1 ? { status: 'processing', aspect_ratio: '16:9' } : { status: 'completed' }))
+      }
+    })
+    servers.push(server)
+    const baseURL = await listen(server) + '/v1'
+    const config = { videoSource: '147ai', videoChannels: { '147ai': { model: 'omni-fast', baseURL, keyRef: undefined } }, saveVideoToWorkspace: false }
+    const media = { firstFrame, lastFrame, resolution: '1080p' as const }
+    const { task, run } = await prepareVideo(host, config, 'session', { prompt: 'waves', size: '720x1280', ...media })
+    expect(readImage).toHaveBeenCalledTimes(2)
+    expect(requests).toEqual([])
+    expect(await run(() => {}).done).toMatchObject({ status: 'failed' })
+    const observations = { reportedRatio: '16:9', reportedInputMode: 'first-last-frame' }
+    expect(snapshot(task)).toMatchObject(observations)
+    const pending = await readPending(task.id)
+    expect(pending).toMatchObject({ remoteId: 'public', size: '9:16', ...media, ...observations })
+    expect(JSON.stringify(pending)).not.toMatch(/base64|c3RhcnQ=|mock-147ai/)
+    // No image store: recovery has to follow the existing job without reading or sending the images again.
+    const recovery = (await resumeVideo(ctx, config, 'session', task.id))!
+    expect(snapshot(recovery.task)).toMatchObject(observations)
+    expect(await recovery.run(() => {}).done).toMatchObject({ status: 'completed' })
+    expect(posts).toEqual([{ prompt: 'waves', model: 'omni-fast', aspect_ratio: '9:16', resolution: '1080p',
+      first_image_url: 'data:image/jpeg;base64,c3RhcnQ=', last_image_url: 'data:image/webp;base64,ZW5k' }])
+    expect(requests).toEqual(['POST /v1/videos', 'GET /v1/videos/public', 'GET /v1/videos/public', 'GET /v1/videos/public/content',
+      'GET /v1/videos/public', 'GET /v1/videos/public/content'])
+    const asset = recovery.task.asset!
+    expect(asset).toMatchObject({ size: '9:16', resolution: '1080p', ...observations, width: 1280, height: 720,
+      warnings: ['Requested 9:16, provider reported 16:9.', 'Requested 9:16, received 1280x720.'] })
+    expect(videoRatioReport(asset, true)).toBe('请求 9:16 · 1080p / 上游 16:9 (first-last-frame)')
+    expect(await readPending(task.id)).toBeUndefined()
+    expect(JSON.stringify(await readVideo(task.id))).not.toMatch(/base64|c3RhcnQ=|mock-147ai/)
+    expect(await videoHistory('session')).toMatchObject([{ ...media, ...observations }])
+    expect(videoGalleryRecords([asset], undefined, 'session', { ...media, prompt: 'waves', size: '9:16' })).toMatchObject([{ ...media, ...observations }])
+  })
+
+  it('never starts 147ai generation with unavailable or altered images, even in the last slot', async () => {
+    await credential('DSH_VIDEO_GEN_147AI_KEY', 'mock-147ai')
+    const ref = { attachmentId: 'sha256:one', bytes: 5, width: 32, height: 48, mediaType: 'image/jpeg' as const }
+    const readImage = vi.fn().mockResolvedValueOnce({ ref, data: Buffer.from('frame') })
+      .mockResolvedValueOnce({ ref, data: Buffer.from('wrong') })
+    const host = { ...ctx, attachments: { ...ctx.attachments, readImage, imageLimits: { maxImageBytes: 1024 } } } as unknown as Context
+    const calls = vi.fn()
+    const baseURL = await serve(calls) + '/v1'
+    const config = { videoSource: '147ai', videoChannels: { '147ai': { model: 'omni-fast', baseURL, keyRef: undefined } } }
+    await expect(prepareVideo(host, config, 'session', { prompt: 'a', references: [ref, { ...ref, attachmentId: 'sha256:two' }] })).rejects.toThrow('changed')
+    await expect(prepareVideo(host, config, 'session', { prompt: 'a', reference: { ...ref, bytes: 1025 } })).rejects.toThrow('too large')
+    expect(readImage).toHaveBeenCalledTimes(2)
+    expect(calls).not.toHaveBeenCalled()
   })
 
   it('resolves an image for Omni, sends it with the prompt and persists only the reference', async () => {
