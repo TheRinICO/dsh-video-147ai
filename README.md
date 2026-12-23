@@ -4,15 +4,19 @@
 
 基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 的独立修改版。下方上游安装说明指向原版，不包含本适配。
 
-**GitHub 安装**：在 DSH「插件 → 添加插件」的包名框输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。需要本机 Git 可读取私有仓库；不要在安装地址中放令牌。若已有同名插件，请先备份配置，确认能访问仓库或已取得安装包后再移除旧安装。
+**在线安装（推荐）**：将下面整行粘贴到 DSH「插件 → 添加插件」的**包名**框，安装源保持默认。无需登录 GitHub、配置 Git 或本地编译。若已安装同名插件，请先备份设置和旧目录，确认可以下载安装包后再移除旧安装。
 
-**固定版本或无 Git 权限**：在 [prototype-3 发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-3) 复制完整提交地址，或浏览器登录后下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将完整文件路径粘贴到上面的包名框。不要选择 Source code。
+```text
+https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-3/dsh-image-gen-0.14.1-147ai.3.tgz
+```
+
+也可以输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。若在线安装失败，从 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-3) 下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将文件完整路径粘贴到同一输入框。不要选择 Source code。
 
 本地安装：解压本版安装包，在 DSH 的「插件 → 添加插件」中选择包含 `package.json` 的 `package` 目录。保留该目录。插件已内置所需的 Undici 模块，不必修改 DSH 的公共依赖。与原版同名，请先备份配置，不要同时加载两份。
 
 在视频设置的 **147AI** 行填写接口地址（默认 `https://nn.147ai.com/v1`）、独立 API Key 和模型 ID（例如 `omni-fast`）。使用 147AI 请求协议，不要选择 OpenAI 兼容渠道。保存后选择该来源，使用单段文字提示词和 `16:9` 或 `9:16`。时长由服务商决定，不提供分镜、参考图或视频编辑入口。提交超时请先核对上游记录，避免重复付费。
 
-本版仅经本地模拟验证。使用 Node 24、pnpm 11.7.0：`pnpm install --frozen-lockfile --ignore-scripts`，然后执行 `pnpm run typecheck`、`pnpm test`、`pnpm run build`。
+已在 Linux 隔离环境验证 GitHub 免登录安装，生成接口使用模拟测试，未做 Windows 真机及付费生成验证。开发环境使用 Node 24、pnpm 11.7.0：`pnpm install --frozen-lockfile --ignore-scripts`，然后执行 `pnpm run typecheck`、`pnpm test`、`pnpm run build`。
 
 ---
 

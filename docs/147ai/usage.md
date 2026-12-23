@@ -4,15 +4,17 @@
 
 ## GitHub 在线安装
 
-1. 本机 Git 必须可读取私有仓库，浏览器登录不会自动授权 Git。如果已有同名插件，先备份设置和旧目录，确认能访问仓库或已取得备用包后，再从 DSH 移除旧安装。
-2. 在「插件 → 添加插件」的**包名**框粘贴下面整行，安装源保持默认。这是预编译版，不需要授权源码构建或手动安装 Undici。
+1. 如果已有同名插件，先备份设置和旧目录，确认能访问发布包或已取得备用包，再从 DSH 移除旧安装。
+2. 在「插件 → 添加插件」的**包名**框粘贴下面整行，安装源保持默认。这个公开发布包不需要登录 GitHub、配置 Git、授权源码构建或手动安装 Undici。
 
    ```text
-   git+https://github.com/TheRinICO/dsh-video-147ai.git#027999a311ab448a4d8ae1a69bb6fde3ea1629b4
+   https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-3/dsh-image-gen-0.14.1-147ai.3.tgz
    ```
 
-3. 如果提示找不到仓库或认证失败，不要把令牌放进地址。用浏览器登录后打开 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-3)，下载 Assets 中的 `.tgz`，保存在固定位置。将其完整本地路径粘贴到同一输入框，不带外层引号，不用解压。
-4. 重启后核对 `0.14.1-147ai.3` 已加载，视频设置中可见 **147AI**。重新安装时也请从这里复制完整地址：部分 pnpm 版本只在锁文件中保留提交号。不要用没有 `#` 后缀的仓库地址或 Source code。
+3. 如果在线安装失败，打开 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-3)，下载 Assets 中的 `.tgz`，保存在固定位置。将其完整本地路径粘贴到同一输入框，不带外层引号，不用解压。
+4. 重启后核对 `0.14.1-147ai.3` 已加载，视频设置中可见 **147AI**。
+
+若使用 Git 安装，当前预编译分支地址是 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。固定原型 3 可用 `git+https://github.com/TheRinICO/dsh-video-147ai.git#027999a311ab448a4d8ae1a69bb6fde3ea1629b4`。不要省略 `#` 和后面的分支名或提交号，否则会安装源码。
 
 ## 本地安装与升级
 

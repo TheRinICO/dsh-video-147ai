@@ -34,7 +34,7 @@ await writeFile(join(output, 'README.md'), `# DSH 图像生成与 147AI 视频 �
 
 这是预编译的安装分支。基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 修改，保留原版的包名和插件标识。不要同时安装两份。
 
-在 DSH 的「插件 → 添加插件」粘贴以下地址（需要本机 Git 有仓库读取权限）：
+在 DSH 的「插件 → 添加插件」粘贴以下地址（无需登录 GitHub）。未配置 Git 时也可以使用[发布页](${repo}/releases)提供的安装包直链：
 
 \`git+${repo}.git#install\`
 
