@@ -1,7 +1,7 @@
 {
   "name": "dsh-image-gen",
-  "version": "0.14.1-147ai.3",
-  "description": "DSH 图像生成插件 · 含独立 147AI 文生视频，预编译安装版",
+  "version": "0.14.1-147ai.4",
+  "description": "DSH 图像生成插件 · 含独立 147AI 视频服务商，预编译安装版",
   "type": "module",
   "author": "shanliuling",
   "repository": {
