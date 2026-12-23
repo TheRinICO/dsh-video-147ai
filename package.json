@@ -1,0 +1,90 @@
+{
+  "name": "dsh-image-gen",
+  "version": "0.14.1-147ai.3",
+  "description": "DSH 图像生成插件 · 含独立 147AI 文生视频，预编译安装版",
+  "type": "module",
+  "author": "shanliuling",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheRinICO/dsh-video-147ai.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TheRinICO/dsh-video-147ai/issues"
+  },
+  "homepage": "https://github.com/TheRinICO/dsh-video-147ai#readme",
+  "icon": "./assets/dsh-image-gen-icon.jpg",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-plugins",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-tool",
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ai-agent",
+    "image-generation",
+    "ai-image-generation",
+    "multimodal",
+    "gemini",
+    "openai",
+    "openai-compatible",
+    "seedream",
+    "dashscope",
+    "comfyui",
+    "local-image-generation",
+    "wanx",
+    "aliyun",
+    "volcengine",
+    "byok",
+    "cordis"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.0 <5",
+    "@deepseek-ai/schemastery": ">=3.18.4 <4",
+    "react": ">=18.2.0 <20",
+    "react-dom": ">=18.2.0 <20"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}
