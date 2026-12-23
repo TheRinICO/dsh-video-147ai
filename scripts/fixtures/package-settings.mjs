@@ -14,6 +14,15 @@ const home = dirname(fileURLToPath(import.meta.url))
 const version = process.argv[2]
 const legacy = version === '3.18.2'
 const pluginURL = import.meta.resolve('dsh-image-gen')
+if (process.argv[3] === 'local') {
+  assert.equal(pluginURL, new URL('./node_modules/dsh-image-gen/lib/index.js', import.meta.url).href)
+  registerHooks({ resolve(specifier, context, nextResolve) {
+    if (context.parentURL === pluginURL) {
+      assert.doesNotMatch(specifier, /^undici(?:\/|$)/, 'Local plugins cannot rely on the profile’s Undici version')
+    }
+    return nextResolve(specifier, context)
+  } })
+}
 if (legacy) {
   // Simulate a profile resolving an older schemastery copy. The actual
   // published 3.18.2 is loaded only by the installed plugin; the host stays 0.2.

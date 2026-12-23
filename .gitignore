@@ -1,6 +1,7 @@
 node_modules/
 lib/
 *.tgz
+dist-147ai/
 .DS_Store
 *.log
 .smoke-home/

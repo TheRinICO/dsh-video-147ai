@@ -1,4 +1,6 @@
 /** Standalone host and browser bundle outputs. */
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import type { UserConfig } from 'tsdown'
 
 /**
@@ -24,6 +26,15 @@ const host: UserConfig = {
   format: ['esm'],
   platform: 'node',
   target: 'es2024',
+  // Linked local bundles cannot rely on the profile having our exact Undici
+  // internals. Keep the deep imports (no global dispatcher side effects).
+  deps: {
+    alwaysBundle: [/^undici(?:\/|$)/],
+    onlyImport: ['@deepseek-ai/cordis', '@deepseek-ai/schemastery'],
+  },
+  outputOptions: {
+    banner: `/*! Undici\n${readFileSync(createRequire(import.meta.url).resolve('undici/LICENSE'), 'utf8')}*/`,
+  },
   fixedExtension: false,
   dts: false,
   clean: false,

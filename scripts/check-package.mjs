@@ -1,7 +1,7 @@
 /** Install the actual tarball away from the source tree and verify published DSH settings. */
 import assert from 'node:assert/strict'
 import { existsSync, realpathSync } from 'node:fs'
-import { mkdtemp, copyFile, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, copyFile, readFile, writeFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -55,6 +55,20 @@ try {
   for (const version of ['3.18.4', '3.18.2']) {
     execFileSync(process.execPath, [join(home, 'verify.mjs'), version], { cwd: home, stdio: 'inherit', timeout: 60_000 })
   }
+  // Desktop's local-development install links the unpacked package. Do not
+  // run npm install in this directory or let a hoisted Undici mask regressions.
+  const local = join(home, 'local')
+  const link = join(local, 'node_modules', manifest.name)
+  await mkdir(dirname(link), { recursive: true })
+  execFileSync('tar', ['-xzf', tarball], { cwd: local, timeout: 30_000 })
+  const unpacked = join(local, 'package')
+  assert.ok(!existsSync(join(unpacked, 'node_modules')))
+  await symlink(unpacked, link, process.platform === 'win32' ? 'junction' : 'dir')
+  await copyFile(join(home, 'verify.mjs'), join(local, 'verify.mjs'))
+  execFileSync(process.execPath, ['--preserve-symlinks', 'verify.mjs', '3.18.4', 'local'], {
+    cwd: local, stdio: 'inherit', timeout: 60_000,
+  })
+  console.log('PASS: linked local package boots and restarts without profile Undici imports')
 } finally {
   // home is a direct mkdtemp result; only this test's installation is removed.
   await rm(home, { recursive: true, force: true })
