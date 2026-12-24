@@ -135,7 +135,8 @@ describe('video generation from a configured source', () => {
       let text = ''
       for await (const chunk of req) text += chunk
       if (req.method === 'POST') {
-        posts.push(JSON.parse(text))
+        const wire = new Response(text, { headers: { 'content-type': req.headers['content-type']! } })
+        posts.push(Object.fromEntries(await wire.formData()))
         res.end(JSON.stringify({ id: 'public', task_id: 'internal', aspect_ratio: '9:16', input_mode: 'first-last-frame' }))
       } else if (req.url?.endsWith('/content')) {
         if (polls > 2) return sendFile(res)

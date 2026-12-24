@@ -6,15 +6,17 @@
 
 147AI `omni-fast` 在原视频工作台支持横屏、竖屏、方形，分辨率可选默认、720p 或 1080p。可用纯文字、1–5 张参考图、首帧或首尾帧。请求画幅、上游回报和成片尺寸分别展示，详见[使用说明](docs/147ai/usage.md#生成视频)。
 
-## 原型 4 · 0.14.1-147ai.4
+## 原型 5 · 0.14.1-147ai.5
+
+`omni-fast` 改用表单提交，针对请求竖屏却返回横屏的问题。参考图和首尾帧已验证本地编码，实际服务商效果待确认。
 
 **在线安装（推荐）**：将下面整行粘贴到 DSH「插件 → 添加插件」的**包名**框，安装源保持默认。无需登录 GitHub、配置 Git 或本地编译。若已安装同名插件，请先备份设置和旧目录，确认可以下载安装包后再移除旧安装。
 
 ```text
-https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-4/dsh-image-gen-0.14.1-147ai.4.tgz
+https://github.com/TheRinICO/dsh-video-147ai/releases/download/prototype-5/dsh-image-gen-0.14.1-147ai.5.tgz
 ```
 
-也可以输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。若在线安装失败，从 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-4) 下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将文件完整路径粘贴到同一输入框。不要选择 Source code。
+也可以输入 `git+https://github.com/TheRinICO/dsh-video-147ai.git#install`。`install` 是预编译分支，`main` 是源码。若在线安装失败，从 [发布页](https://github.com/TheRinICO/dsh-video-147ai/releases/tag/prototype-5) 下载 Assets 中的 `.tgz` 到固定位置，不用解压，直接将文件完整路径粘贴到同一输入框。不要选择 Source code。
 
 本地安装：解压本版安装包，在 DSH 的「插件 → 添加插件」中选择包含 `package.json` 的 `package` 目录。保留该目录。插件已内置所需的 Undici 模块，不必修改 DSH 的公共依赖。与原版同名，请先备份配置，不要同时加载两份。
 

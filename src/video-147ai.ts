@@ -1,14 +1,21 @@
 import { VIDEO_RATIOS, videoQuotaExhausted } from './shared.js'
 import { record, videoHttp, videoId, videoRatio, videoStatus, VideoTaskFailed, type Json, type VideoApi, type VideoApiOptions, type VideoRequest, type VideoState } from './video-api.js'
-import { assert147Input } from './video-plan.js'
+import { assert147Input, isOmni147 } from './video-plan.js'
 
 const INPUT_MODES = ['text-to-video', 'first-frame', 'first-last-frame', 'reference-images', 'video-extension']
 
-function imageUrl(image: NonNullable<VideoRequest['reference']>) {
+function imageBytes(image: NonNullable<VideoRequest['reference']>) {
   if (!image || !['image/png', 'image/jpeg', 'image/webp'].includes(image.mediaType)
-    || typeof image.data !== 'string' || !image.data || Buffer.from(image.data, 'base64').toString('base64') !== image.data) {
+    || typeof image.data !== 'string' || !image.data) {
     throw new Error('Invalid 147ai reference image')
   }
+  const bytes = Buffer.from(image.data, 'base64')
+  if (bytes.toString('base64') !== image.data) throw new Error('Invalid 147ai reference image')
+  return bytes
+}
+
+function imageUrl(image: NonNullable<VideoRequest['reference']>) {
+  imageBytes(image)
   return `data:${image.mediaType};base64,${image.data}`
 }
 
@@ -18,14 +25,21 @@ function requestBody(input: VideoRequest) {
   assert147Input({ ...input, size: aspect_ratio })
   if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('147ai requires a prompt')
   if (extra !== undefined && (!record(extra) || Object.keys(extra).length)) throw new Error('147ai does not support extra parameters')
-  const images = Array.from(references ?? (reference === undefined ? [] : [reference]), imageUrl)
-  return {
-    model, prompt, aspect_ratio, resolution,
-    image_url: images.length === 1 ? images[0] : undefined,
-    images: images.length > 1 ? images : undefined,
-    first_image_url: firstFrame === undefined ? undefined : imageUrl(firstFrame),
-    last_image_url: lastFrame === undefined ? undefined : imageUrl(lastFrame),
+  if (!isOmni147('147ai', model)) return { model, prompt, aspect_ratio }
+  const form = new FormData()
+  form.set('model', model)
+  form.set('prompt', prompt)
+  form.set('aspect_ratio', aspect_ratio)
+  if (resolution !== undefined) form.set('resolution', resolution)
+  const images = references ?? (reference === undefined ? [] : [reference])
+  for (const [index, image] of images.entries()) {
+    const file = new Blob([imageBytes(image)], { type: image.mediaType })
+    form.set(`images[${index}]`, file, `reference-${index}.${image.mediaType.slice(6)}`)
   }
+  // Frame fields are distinct from indexed references. Never retry a paid POST as JSON.
+  if (firstFrame !== undefined) form.set('first_image_url', imageUrl(firstFrame))
+  if (lastFrame !== undefined) form.set('last_image_url', imageUrl(lastFrame))
+  return form
 }
 
 function state(data: Json, created = false): VideoState {

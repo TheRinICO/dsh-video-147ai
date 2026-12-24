@@ -151,10 +151,12 @@ export function videoHttp({ base, key, transport, strictDownloads }: VideoApiOpt
 
   async function send(label: string, url: string, signal: AbortSignal, init: { headers?: Record<string, string> | undefined; body?: unknown; redirect?: RequestRedirect } = {}) {
     const post = init.body !== undefined
+    // Fetch supplies the multipart boundary; a manually set Content-Type would lose it.
+    const form = init.body instanceof FormData ? init.body : undefined
     const response = await guardedFetch(label, signal, () => (transport?.fetch ?? fetch)(url, {
       method: post ? 'POST' : 'GET',
-      headers: { ...init.headers, ...(post ? { 'content-type': 'application/json' } : {}) },
-      ...(post ? { body: JSON.stringify(init.body) } : {}),
+      headers: { ...init.headers, ...(post && !form ? { 'content-type': 'application/json' } : {}) },
+      ...(post ? { body: form ?? JSON.stringify(init.body) } : {}),
       redirect: init.redirect ?? 'error', signal,
     }), key)
     if (!response.ok) {

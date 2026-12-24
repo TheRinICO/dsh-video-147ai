@@ -9,6 +9,7 @@ const api = api147ai({ base, key: 'fake' })
 const png = { mediaType: 'image/png', data: 'YQ==' }
 const jpeg = { mediaType: 'image/jpeg', data: 'Yg==' }
 const webp = { mediaType: 'image/webp', data: 'Yw==' }
+const pngFile = { type: 'image/png', bytes: 'a' }
 const pngUrl = 'data:image/png;base64,YQ=='
 const jpegUrl = 'data:image/jpeg;base64,Yg=='
 const webpUrl = 'data:image/webp;base64,Yw=='
@@ -20,8 +21,16 @@ async function submitBody(options: Partial<VideoRequest>) {
   await api.submit({ ...input, ...options }, signal)
   expect(send).toHaveBeenCalledTimes(1)
   const optionsSent = send.mock.calls[0]?.[1]
-  expect(optionsSent?.headers).toMatchObject({ 'content-type': 'application/json' })
-  return JSON.parse(String(optionsSent?.body))
+  if (options.model && options.model !== 'omni-fast') {
+    expect(optionsSent?.headers).toMatchObject({ 'content-type': 'application/json' })
+    return JSON.parse(String(optionsSent?.body))
+  }
+  const request = new Request(base, optionsSent)
+  expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
+  const entries = Array.from((await request.formData()).entries())
+  expect(new Set(entries.map(([key]) => key)).size).toBe(entries.length)
+  return Object.fromEntries(await Promise.all(entries.map(async ([key, value]) =>
+    [key, typeof value === 'string' ? value : { type: value.type, bytes: await value.text() }])))
 }
 
 it('submits once, polls and downloads via the configured Videos endpoint', async () => {
@@ -33,7 +42,7 @@ it('submits once, polls and downloads via the configured Videos endpoint', async
   vi.stubGlobal('fetch', send)
   const job = await api.submit(input, signal)
   expect(job).toEqual({ id: 'a/b', status: 'queued', warnings: [] })
-  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ ...input, aspect_ratio: '16:9' })
+  expect(Object.fromEntries(send.mock.calls[0]?.[1]?.body as FormData)).toEqual({ ...input, aspect_ratio: '16:9' })
   expect(await api.poll(job.id, signal)).toEqual({ status: 'processing', progress: 42, reportedRatio: '9:16', reportedInputMode: 'text-to-video', warnings: [] })
   expect(await api.poll(job.id, signal)).toEqual({ status: 'completed', warnings: [] })
   const bytes = []
@@ -67,20 +76,22 @@ it('never copies untrusted reporting fields, URLs or out-of-range progress to ta
   expect(await api.poll('job', signal)).toEqual({ status: 'processing', warnings: [] })
 })
 
-it('sends native portrait and square JSON with no duration, size or extra fields', async () => {
+it('sends native portrait and square forms with no duration, size or extra fields', async () => {
+  expect(await submitBody({ size: '9:16', prompt: '海边小火车' })).toEqual({ ...input, prompt: '海边小火车', aspect_ratio: '9:16' })
   expect(await submitBody({ size: '9:16', resolution: '1080p' })).toEqual({ ...input, aspect_ratio: '9:16', resolution: '1080p' })
   expect(await submitBody({ size: '1:1', resolution: '720p' })).toEqual({ ...input, aspect_ratio: '1:1', resolution: '720p' })
 })
 
-it('reduces pixel dimensions and uses image_url for either form of a single reference', async () => {
+it('reduces pixel dimensions and uploads a single reference as images[0]', async () => {
   for (const options of [{ reference: png }, { references: [png] }]) {
-    expect(await submitBody({ size: '720x1280', ...options })).toEqual({ ...input, aspect_ratio: '9:16', image_url: pngUrl })
+    expect(await submitBody({ size: '720x1280', ...options })).toEqual({ ...input, aspect_ratio: '9:16', 'images[0]': pngFile })
   }
 })
 
 it('preserves the order of up to five reference images', async () => {
   expect(await submitBody({ references: [png, jpeg, webp, jpeg, png] })).toEqual({
-    ...input, aspect_ratio: '16:9', images: [pngUrl, jpegUrl, webpUrl, jpegUrl, pngUrl],
+    ...input, aspect_ratio: '16:9', 'images[0]': pngFile, 'images[1]': { type: 'image/jpeg', bytes: 'b' },
+    'images[2]': { type: 'image/webp', bytes: 'c' }, 'images[3]': { type: 'image/jpeg', bytes: 'b' }, 'images[4]': pngFile,
   })
 })
 
