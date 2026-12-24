@@ -1,4 +1,4 @@
-# DSH 图像生成与 147AI 视频 · 0.14.1-147ai.4
+# DSH 图像生成与 147AI 视频 · 0.14.1-147ai.5
 
 这是预编译的安装分支。基于 [shanliuling/dsh-image-gen v0.14.0](https://github.com/shanliuling/dsh-image-gen/tree/v0.14.0) 修改，保留原版的包名和插件标识。不要同时安装两份。
 
